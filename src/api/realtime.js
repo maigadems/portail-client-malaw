@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client';
-import { API_URL, getToken } from './client';
+import { API_URL, api, getToken } from './client';
+import { onSessionCleared } from './sessionEvents';
 
 /**
  * Temps réel (WebSocket) — le backend pousse sur la room d'une commande à la
@@ -13,30 +14,63 @@ import { API_URL, getToken } from './client';
  */
 const ORIGIN = API_URL.replace(/\/api\/?$/, '');
 
+/** Tentatives de réouverture après un refus du serveur, avant d'abandonner au sondage. */
+const MAX_AUTH_RECOVERIES = 3;
+
 let socket = null;
-let socketToken = null;
+let authRecoveries = 0;
 
-/** Connexion partagée, authentifiée par le JWT de la session. */
+/**
+ * Connexion partagée, authentifiée par le JWT de la session.
+ *
+ * Le jeton est relu à CHAQUE handshake (`auth` en fonction) : figé à la
+ * création, il expirait au bout de 30 minutes et toute reconnexion
+ * ultérieure — après une simple coupure réseau — était refusée. Le suivi
+ * retombait alors sur le sondage sans que rien ne le signale.
+ */
 async function getSocket() {
-  const token = await getToken();
-  if (!token) return null;
-
-  if (socket?.connected && socketToken === token) return socket;
+  if (!(await getToken())) return null;
   if (socket) {
-    socket.disconnect();
-    socket = null;
+    if (!socket.connected && !socket.active) socket.connect();
+    return socket;
   }
 
-  socketToken = token;
   socket = io(`${ORIGIN}/realtime`, {
     // `polling` en repli : certains réseaux mobiles et proxys bloquent les
     // websockets. Mieux vaut un canal dégradé que pas de canal du tout.
     transports: ['websocket', 'polling'],
-    auth: { token },
+    auth: (cb) => {
+      getToken()
+        .then((token) => cb({ token }))
+        .catch(() => cb({}));
+    },
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 10000,
   });
+
+  socket.on('connect', () => {
+    authRecoveries = 0;
+  });
+
+  // Le serveur coupe la connexion quand le jeton est refusé (expiré). Dans
+  // ce cas précis, socket.io ne se reconnecte jamais de lui-même : on fait
+  // renouveler le jeton par la couche HTTP (un appel authentifié suffit à
+  // déclencher le refresh), puis on rouvre.
+  socket.on('disconnect', (reason) => {
+    if (reason !== 'io server disconnect' || authRecoveries >= MAX_AUTH_RECOVERIES) return;
+    authRecoveries += 1;
+    const s = socket;
+    api('/auth/me', { retry: false })
+      .then(() => {
+        if (s && s === socket && !s.connected) s.connect();
+      })
+      .catch(() => {
+        // Hors ligne ou session perdue : le sondage de OrderContext prend le
+        // relais, et l'invite de reconnexion s'affiche si besoin.
+      });
+  });
+
   return socket;
 }
 
@@ -48,9 +82,13 @@ export function closeRealtime() {
   if (socket) {
     socket.disconnect();
     socket = null;
-    socketToken = null;
   }
+  authRecoveries = 0;
 }
+
+// Toute fin de session (déconnexion, expiration) ferme le canal, y compris
+// quand elle ne passe pas par logout().
+onSessionCleared(closeRealtime);
 
 /**
  * S'abonne à une commande.

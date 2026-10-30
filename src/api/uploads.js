@@ -15,7 +15,9 @@ import { api } from './client';
  * @returns {Promise<{url: string, publicId: string, thumbUrl: string|null}>}
  */
 export function uploadImage(file, kind = 'avatar') {
-  return api('/uploads/image', { method: 'POST', body: { file, kind } });
+  // Une photo encodée pèse plusieurs centaines de Ko : en 3G, le délai
+  // standard de 15 s ne suffit pas toujours.
+  return api('/uploads/image', { method: 'POST', body: { file, kind }, timeoutMs: 60000 });
 }
 
 /**

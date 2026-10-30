@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { onSessionCleared } from '../api/sessionEvents';
 
 /**
  * Panier partagé sur tout le tunnel de commande :
@@ -51,6 +52,17 @@ export function CartProvider({ children }) {
       }
     })();
   }, []);
+
+  // Déconnexion : le panier appartient au compte, pas au téléphone.
+  useEffect(() => onSessionCleared(() => {
+    setItems([]);
+    setRestaurant(null);
+    setAddress(null);
+    setPayment(null);
+    setCoupon(null);
+    setNotes('');
+    setLastOrder(null);
+  }), []);
 
   useEffect(() => {
     if (!hydrated.current) return;

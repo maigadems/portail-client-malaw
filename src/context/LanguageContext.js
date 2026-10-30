@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { translations } from '../constants/translations';
+import { setErrorLanguage } from '../api/errors';
 
 const STORAGE_KEY = '@malaw_language';
 
@@ -18,6 +19,10 @@ export function LanguageProvider({ children }) {
       if (value === 'fr' || value === 'en') setLangState(value);
     });
   }, []);
+
+  // Les messages d'erreur naissent dans la couche réseau, hors de React :
+  // on lui transmet la langue courante.
+  useEffect(() => { setErrorLanguage(lang); }, [lang]);
 
   const setLang = (newLang) => {
     setLangState(newLang);

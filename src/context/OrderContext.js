@@ -13,7 +13,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getOrder, listMyOrders } from '../api/orders';
 import { isOrderTrackable } from '../api/tracking';
 import { subscribeToOrder } from '../api/realtime';
-import { getToken } from '../api/client';
+import { ApiError, getToken } from '../api/client';
+import { onSessionCleared } from '../api/sessionEvents';
 
 /**
  * Commande en cours de livraison.
@@ -59,7 +60,19 @@ export function OrderProvider({ children }) {
       const knownId = order?.id ?? (await AsyncStorage.getItem(ACTIVE_ORDER_KEY).catch(() => null));
 
       if (knownId) {
-        const fresh = await getOrder(knownId).catch(() => null);
+        let fresh;
+        try {
+          fresh = await getOrder(knownId);
+        } catch (e) {
+          // Coupure réseau, délai dépassé, serveur indisponible : on ne sait
+          // rien de neuf, la commande est toujours en cours. La relâcher ici
+          // arrêtait le sondage et faisait disparaître le suivi à la
+          // moindre coupure. Seul un refus explicite (404, 403) la libère.
+          if (!(e instanceof ApiError) || e.isNetworkError || e.status >= 500 || e.status === 429) {
+            return order;
+          }
+          fresh = null;
+        }
         if (fresh && isOrderTrackable(fresh)) {
           setOrder(fresh);
           return fresh;
@@ -84,7 +97,18 @@ export function OrderProvider({ children }) {
     } finally {
       setLoading(false);
     }
+    // `order` est lu pour le renvoyer tel quel en cas de coupure ; seul son
+    // identifiant doit recréer le rappel (sinon chaque position du livreur
+    // relancerait abonnement et sondage).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id]);
+
+  // Déconnexion : la commande suivie appartient au compte qui part.
+  useEffect(() => onSessionCleared(() => {
+    subscribedId.current = null;
+    setOrder(null);
+    setCourierPosition(null);
+  }), []);
 
   useEffect(() => {
     void refresh();

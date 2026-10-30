@@ -111,8 +111,9 @@ export default function AppNavigator() {
         <Stack.Screen name="EditionAdresse" component={EditionAdresseScreen} />
         <Stack.Screen name="SelectionPaiement" component={SelectionPaiementScreen} />
         <Stack.Screen name="RecapCommande" component={RecapCommandeScreen} />
-        {/* Après la commande : Paiement (en ligne) ou onglet Commandes
-            (espèces). L'annulation se fait depuis le Suivi. */}
+        {/* Après la commande : toujours l'écran Paiement (toute commande est
+            payée avant d'aller au restaurant). L'annulation se fait depuis
+            le Suivi. */}
 
         {/* Tracking */}
         <Stack.Screen name="Suivi" component={SuiviScreen} />

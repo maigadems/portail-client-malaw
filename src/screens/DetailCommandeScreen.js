@@ -9,7 +9,7 @@ import { useLang } from '../context/LanguageContext';
 import { getOrder, getOrderHistory } from '../api/orders';
 import { imageSource } from '../api/restaurants';
 import { orderDisplayStatus, isOrderTrackable, needsOnlinePayment } from '../api/tracking';
-import { PAYMENT_METHODS } from '../constants/payments';
+import { paymentLabelFor } from '../constants/payments';
 
 /**
  * Fiche d'une commande passée.
@@ -21,7 +21,7 @@ import { PAYMENT_METHODS } from '../constants/payments';
  */
 
 function paymentLabel(apiValue) {
-  return PAYMENT_METHODS.find((m) => m.api === apiValue)?.label ?? apiValue ?? null;
+  return paymentLabelFor(apiValue);
 }
 
 function formatDate(value) {

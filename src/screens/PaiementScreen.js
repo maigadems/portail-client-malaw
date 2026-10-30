@@ -16,7 +16,7 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
 import { useLang } from '../context/LanguageContext';
-import { getOrder, getPaymentUrl } from '../api/orders';
+import { getOrder, getPaymentUrl, simulatePayment } from '../api/orders';
 import { Alert } from '../components/AppAlert';
 
 /**
@@ -66,6 +66,21 @@ export default function PaiementScreen({ navigation, route }) {
   const [opened, setOpened] = useState(false);
   const [webviewOpen, setWebviewOpen] = useState(false);
   const [webviewFailed, setWebviewFailed] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+  // Montant affiché sur le bouton de paiement simulé. Connu quand on arrive
+  // du récapitulatif ou du suivi (lastOrder) ; sinon relu sur la commande.
+  const [amount, setAmount] = useState(
+    cart.lastOrder?.id === orderId ? cart.lastOrder?.total ?? null : null,
+  );
+  useEffect(() => {
+    if (amount != null || !orderId) return undefined;
+    let cancelled = false;
+    getOrder(orderId)
+      .then((o) => { if (!cancelled && typeof o?.total === 'number') setAmount(o.total); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [amount, orderId]);
+  const amountLabel = amount != null ? amount.toLocaleString('fr-FR') : '—';
 
   // Le sondage continue dans son propre minuteur : sans ce drapeau il
   // écrirait dans un écran déjà quitté.
@@ -195,7 +210,27 @@ export default function PaiementScreen({ navigation, route }) {
     );
   };
 
-  const busy = resolving || checking;
+  // Paiement simulé : le serveur renvoie l'adresse factice du prestataire
+  // « bouché » tant que l'API de paiement n'est pas disponible.
+  const simulated = isStubUrl(paymentUrl);
+
+  /** Simule l'issue chez le prestataire, puis vérifie auprès du serveur comme pour un vrai paiement. */
+  const simulate = async (outcome) => {
+    if (simulating || !orderId) return;
+    setSimulating(true);
+    setError(null);
+    try {
+      await simulatePayment(orderId, outcome);
+      setOpened(true);
+      await verify({ attempts: 1 });
+    } catch (e) {
+      if (alive.current) setError(e.message);
+    } finally {
+      if (alive.current) setSimulating(false);
+    }
+  };
+
+  const busy = resolving || checking || simulating;
 
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
@@ -231,13 +266,10 @@ export default function PaiementScreen({ navigation, route }) {
           </View>
         ) : null}
 
-        {isStubUrl(paymentUrl) ? (
+        {simulated ? (
           <View style={S.warnCard}>
-            <Text style={S.warnTitle}>{pay.testTitle}</Text>
-            <Text style={S.warnBody}>{pay.testBody}</Text>
-            <TouchableOpacity style={S.secondaryBtn} onPress={() => goToOrders(null)}>
-              <Text style={S.secondaryBtnText}>{pay.testContinue}</Text>
-            </TouchableOpacity>
+            <Text style={S.warnTitle}>{pay.simTitle}</Text>
+            <Text style={S.warnBody}>{pay.simBody}</Text>
           </View>
         ) : null}
 
@@ -270,25 +302,53 @@ export default function PaiementScreen({ navigation, route }) {
       </ScrollView>
 
       <View style={[S.bottom, { paddingBottom: insets.bottom + 12 }]}>
-        <TouchableOpacity
-          style={[S.primaryBtn, (!paymentUrl || busy) && S.primaryBtnDisabled]}
-          onPress={openPaymentPage}
-          disabled={!paymentUrl || busy}
-        >
-          <Text style={S.primaryBtnText}>
-            {opened ? pay.retryPayment : pay.openPage}
-          </Text>
-        </TouchableOpacity>
+        {simulated ? (
+          <>
+            {/* Tant que le prestataire n'est pas branché, ce bouton tient
+                lieu de page de paiement : le serveur passe la commande en
+                PAID exactement comme le ferait le webhook de l'opérateur. */}
+            <TouchableOpacity
+              style={[S.primaryBtn, busy && S.primaryBtnDisabled]}
+              onPress={() => simulate('PAID')}
+              disabled={busy}
+              accessibilityRole="button"
+            >
+              {simulating
+                ? <ActivityIndicator color="#FFFFFF" />
+                : <Text style={S.primaryBtnText}>{pay.simPay.replace('{amount}', amountLabel)}</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[S.secondaryBtn, busy && S.primaryBtnDisabled]}
+              onPress={() => simulate('FAILED')}
+              disabled={busy}
+              accessibilityRole="button"
+            >
+              <Text style={S.secondaryBtnText}>{pay.simFail}</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            <TouchableOpacity
+              style={[S.primaryBtn, (!paymentUrl || busy) && S.primaryBtnDisabled]}
+              onPress={openPaymentPage}
+              disabled={!paymentUrl || busy}
+            >
+              <Text style={S.primaryBtnText}>
+                {opened ? pay.retryPayment : pay.openPage}
+              </Text>
+            </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[S.secondaryBtn, (busy || !orderId) && S.primaryBtnDisabled]}
-          onPress={() => verify()}
-          disabled={busy || !orderId}
-        >
-          <Text style={S.secondaryBtnText}>
-            {checking ? pay.checking : pay.iPaid}
-          </Text>
-        </TouchableOpacity>
+            <TouchableOpacity
+              style={[S.secondaryBtn, (busy || !orderId) && S.primaryBtnDisabled]}
+              onPress={() => verify()}
+              disabled={busy || !orderId}
+            >
+              <Text style={S.secondaryBtnText}>
+                {checking ? pay.checking : pay.iPaid}
+              </Text>
+            </TouchableOpacity>
+          </>
+        )}
 
         <TouchableOpacity style={S.linkBtn} onPress={handleAbandon} disabled={busy}>
           <Text style={S.linkBtnText}>{pay.payLater}</Text>

@@ -26,7 +26,7 @@ import {
 import { cancelOrder } from '../api/orders';
 import { getRoute } from '../api/geo';
 import { staticMapUri } from '../api/staticMap';
-import { PAYMENT_METHODS } from '../constants/payments';
+import { paymentLabelFor } from '../constants/payments';
 import { describeVehicle, vehicleIcon } from '../api/reviews';
 import { Alert } from '../components/AppAlert';
 
@@ -192,8 +192,7 @@ export default function SuiviScreen({ navigation }) {
   }));
   // Détails de la commande : adresse de livraison + moyen de paiement.
   const deliveryAddr = order.deliveryAddress;
-  const payMethod = PAYMENT_METHODS.find((m) => m.api === order.paymentMethod);
-  const payLabel = payMethod?.label ?? order.paymentMethod ?? '—';
+  const payLabel = paymentLabelFor(order.paymentMethod);
   const courier = order.delivery;
   // Le backend expose le livreur via delivery.courier.{name,phone}
   // (relation User) ; le mode simulé pose directement courierName/phone sur

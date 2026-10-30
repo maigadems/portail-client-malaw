@@ -76,6 +76,21 @@ export function getPaymentUrl(id) {
 }
 
 /**
+ * Paiement simulé — remplace la page du prestataire tant que l'API de
+ * paiement (UnitechPay) n'est pas branchée. Le serveur applique l'issue
+ * exactement comme un vrai webhook ; il refuse (403
+ * PAYMENT_SIMULATION_DISABLED) dès qu'un vrai prestataire est configuré.
+ *
+ * @param {'PAID'|'FAILED'} outcome
+ */
+export function simulatePayment(id, outcome = 'PAID') {
+  return api(`/payments/simulate/${encodeURIComponent(id)}`, {
+    method: 'POST',
+    body: { outcome },
+  });
+}
+
+/**
  * Annule sa propre commande. Le backend l'autorise tant qu'elle n'est pas
  * partie en livraison (PENDING/ACCEPTED/PREPARING/READY_FOR_PICKUP) ; passée
  * en IN_TRANSIT il faut passer par le service client.

@@ -129,7 +129,7 @@ export default function EvaluationScreen({ navigation, route }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>Évaluer la commande</Text>

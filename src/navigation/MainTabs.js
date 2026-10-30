@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import AccueilScreen from '../screens/AccueilScreen';
 import RechercheScreen from '../screens/RechercheScreen';
-import CommandesScreen from '../screens/CommandesScreen';
+import CommandesScreen from '../screens/HistoriqueScreen';
 import ProfilScreen from '../screens/ProfilScreen';
 import BottomNavBar from '../components/BottomNavBar';
 

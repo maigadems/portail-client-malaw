@@ -31,7 +31,7 @@ export default function SelectionPaiementScreen({ navigation }) {
     <View style={[S.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={S.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>Mode de paiement</Text>

@@ -61,7 +61,7 @@ export default function ResetPasswordScreen({ navigation }) {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[S.container, { paddingTop: insets.top }]}>
         <View style={S.decorCircle} />
-        <TouchableOpacity style={S.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
 

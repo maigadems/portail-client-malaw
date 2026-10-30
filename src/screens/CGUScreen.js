@@ -23,7 +23,7 @@ export default function CGUScreen({ navigation }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()} style={S.backBtn}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>Conditions Générales</Text>

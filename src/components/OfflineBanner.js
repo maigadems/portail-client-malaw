@@ -9,15 +9,11 @@ import { API_URL } from '../api/client';
  * Bandeau « hors ligne ».
  *
  * Pourquoi une sonde maison plutôt que `@react-native-community/netinfo` :
- * la dépendance n'est pas installée dans ce projet. Elle serait plus fine
- * (elle écoute l'état radio du système), mais elle ne dit de toute façon pas
- * si NOTRE serveur est joignable — un Wi-Fi capté sans accès internet, ou un
- * portail captif d'hôtel, sont annoncés « connectés ». Ce qui compte pour un
- * client qui suit sa commande, c'est de savoir si l'API répond.
- *
- * Pour brancher netinfo plus tard : appeler `setNetworkOnline(state.isConnected
- * && state.isInternetReachable !== false)` depuis son écouteur — la sonde
- * ci-dessous peut alors être allégée, voire supprimée, sans toucher au rendu.
+ * netinfo écoute l'état radio du système, mais ne dit pas si NOTRE serveur
+ * est joignable — un Wi-Fi capté sans accès internet, ou un portail captif
+ * d'hôtel, sont annoncés « connectés ». Ce qui compte pour un client qui
+ * suit sa commande, c'est de savoir si l'API répond. (netinfo, installé mais
+ * jamais branché, a été retiré des dépendances.)
  *
  * La sonde ne tourne que quand l'app est au premier plan, et à une cadence
  * lente tant que tout va bien : une requête de quelques octets toutes les

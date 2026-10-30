@@ -6,6 +6,7 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { sendOtp, PIN_LENGTH } from '../api/auth';
+import { normalizeSenegalPhone } from '../utils/phone';
 
 /**
  * « Code PIN oublié » — pré-connexion. L'utilisateur saisit son numéro et un
@@ -26,14 +27,13 @@ export default function MotDePasseOublieScreen({ navigation }) {
   const [error, setError] = useState('');
 
   const handleSend = async () => {
-    const digits = telephone.replace(/\D/g, '');
-    if (digits.length < 8) { setError(a.invalidPhone); return; }
+    const phone = normalizeSenegalPhone(telephone);
+    if (!phone) { setError(a.invalidPhone); return; }
     if (!new RegExp(`^\\d{${PIN_LENGTH}}$`).test(pin)) { setError(a.choosePin.replace('{n}', PIN_LENGTH)); return; }
     if (pin !== confirm) { setError(a.pinMismatch); return; }
     setError('');
     setLoading(true);
     try {
-      const phone = `+221${digits.startsWith('221') ? digits.slice(3) : digits}`;
       const res = await sendOtp(phone);
       navigation.navigate('OTP', { phone, pin, mode: 'reset', devOtp: res?.devOtp });
     } catch (e) {
@@ -47,7 +47,7 @@ export default function MotDePasseOublieScreen({ navigation }) {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[S.container, { paddingTop: insets.top }]}>
         <View style={S.decorCircle} />
-        <TouchableOpacity style={S.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
 

@@ -101,7 +101,7 @@ export default function ChoixPositionScreen({ navigation, route }) {
       if (place) setLine(place.address ?? place.name);
     } catch (e) {
       // eslint-disable-next-line no-console
-      console.warn('[carte] géocodage inverse en échec :', e?.status ?? '', e?.message ?? e);
+      if (__DEV__) console.warn('[carte] géocodage inverse en échec :', e?.status ?? '', e?.message ?? e);
     } finally {
       setResolving(false);
     }
@@ -193,7 +193,7 @@ export default function ChoixPositionScreen({ navigation, route }) {
             : "La recherche d'adresse est momentanément indisponible.",
         );
         // eslint-disable-next-line no-console
-        console.warn('[carte] recherche en échec :', e?.status ?? '', e?.message ?? e);
+        if (__DEV__) console.warn('[carte] recherche en échec :', e?.status ?? '', e?.message ?? e);
       } finally {
         setSearching(false);
       }
@@ -282,7 +282,7 @@ export default function ChoixPositionScreen({ navigation, route }) {
       <View style={[S.topBar, { paddingTop: insets.top + 8 }]}>
         <Text style={S.screenTitle}>Choisir l'adresse</Text>
         <View style={S.searchCard}>
-          <TouchableOpacity style={S.backBtn} onPress={() => navigation.goBack()}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.goBack()}>
             <Text style={S.backIcon}>←</Text>
           </TouchableOpacity>
           {/* Toujours affichée : la masquer sur la foi d'un appel de

@@ -87,7 +87,7 @@ export default function MesReclamationsScreen({ navigation }) {
 
   const topBar = (title, onBack) => (
     <View style={S.topBar}>
-      <TouchableOpacity onPress={onBack} style={S.backBtn}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={onBack} style={S.backBtn}>
         <Text style={S.backIcon}>←</Text>
       </TouchableOpacity>
       <Text style={S.topBarTitle}>{title}</Text>

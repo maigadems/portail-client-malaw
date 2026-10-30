@@ -17,7 +17,12 @@ export default function TopBar({ showLocation = false, location = 'Dakar, Séné
       <View style={styles(C).inner}>
         <View style={styles(C).left}>
           {showBack ? (
-            <TouchableOpacity onPress={onBackPress} style={styles(C).backBtn}>
+            <TouchableOpacity
+              onPress={onBackPress}
+              style={styles(C).backBtn}
+              accessibilityRole="button"
+              accessibilityLabel={t.nav.backLabel}
+            >
               <View style={styles(C).backIcon} />
             </TouchableOpacity>
           ) : null}
@@ -49,7 +54,12 @@ export default function TopBar({ showLocation = false, location = 'Dakar, Séné
 
         <View style={styles(C).right}>
           {onMenuPress ? (
-            <TouchableOpacity onPress={onMenuPress} style={styles(C).iconBtn}>
+            <TouchableOpacity
+              onPress={onMenuPress}
+              style={styles(C).iconBtn}
+              accessibilityRole="button"
+              accessibilityLabel={t.nav.menuLabel}
+            >
               <View style={styles(C).menuIcon}>
                 <View style={styles(C).menuLine} />
                 <View style={styles(C).menuLine} />
@@ -58,7 +68,12 @@ export default function TopBar({ showLocation = false, location = 'Dakar, Séné
             </TouchableOpacity>
           ) : null}
           {onCartPress ? (
-            <TouchableOpacity onPress={onCartPress} style={styles(C).iconBtn}>
+            <TouchableOpacity
+              onPress={onCartPress}
+              style={styles(C).iconBtn}
+              accessibilityRole="button"
+              accessibilityLabel={t.nav.cart}
+            >
               <Ionicons name="cart-outline" size={22} color={C.emerald} />
             </TouchableOpacity>
           ) : null}

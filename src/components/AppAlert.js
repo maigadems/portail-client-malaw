@@ -32,7 +32,7 @@ export const Alert = {
     // perd pas l'information : on retombe sur la boîte native.
     if (!show) {
       // eslint-disable-next-line no-console
-      console.warn('[AppAlert] non monté — repli sur Alert natif');
+      if (__DEV__) console.warn('[AppAlert] non monté — repli sur Alert natif');
       const RN = require('react-native');
       RN.Alert.alert(title, message, buttons, options);
       return;

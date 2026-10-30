@@ -127,7 +127,7 @@ export default function OTPScreen({ navigation, route }) {
       <View style={[S.container, { paddingTop: insets.top }]}>
 
         {/* Back */}
-        <TouchableOpacity style={S.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
 

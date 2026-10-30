@@ -27,8 +27,6 @@ import EditionAdresseScreen from '../screens/EditionAdresseScreen';
 import ChoixPositionScreen from '../screens/ChoixPositionScreen';
 import SelectionPaiementScreen from '../screens/SelectionPaiementScreen';
 import RecapCommandeScreen from '../screens/RecapCommandeScreen';
-import AttenteCuisineScreen from '../screens/AttenteCuisineScreen';
-import ConfirmationCommandeScreen from '../screens/ConfirmationCommandeScreen';
 
 // Tracking & post-delivery
 import SuiviScreen from '../screens/SuiviScreen';
@@ -49,7 +47,6 @@ import FavorisScreen from '../screens/FavorisScreen';
 
 // Settings & misc
 import ParametresScreen from '../screens/ParametresScreen';
-import ErreurReseauScreen from '../screens/ErreurReseauScreen';
 import CGUScreen from '../screens/CGUScreen';
 import ConfidentialiteScreen from '../screens/ConfidentialiteScreen';
 
@@ -114,8 +111,8 @@ export default function AppNavigator() {
         <Stack.Screen name="EditionAdresse" component={EditionAdresseScreen} />
         <Stack.Screen name="SelectionPaiement" component={SelectionPaiementScreen} />
         <Stack.Screen name="RecapCommande" component={RecapCommandeScreen} />
-        <Stack.Screen name="AttenteCuisine" component={AttenteCuisineScreen} options={{ animation: 'fade', gestureEnabled: false }} />
-        <Stack.Screen name="ConfirmationCommande" component={ConfirmationCommandeScreen} options={{ animation: 'fade', gestureEnabled: false }} />
+        {/* Après la commande : Paiement (en ligne) ou onglet Commandes
+            (espèces). L'annulation se fait depuis le Suivi. */}
 
         {/* Tracking */}
         <Stack.Screen name="Suivi" component={SuiviScreen} />
@@ -151,8 +148,8 @@ export default function AppNavigator() {
         {/* Settings */}
         <Stack.Screen name="Parametres" component={ParametresScreen} />
 
-        {/* Error screens */}
-        <Stack.Screen name="ErreurReseau" component={ErreurReseauScreen} />
+        {/* Pas d'écran d'erreur réseau dédié : OfflineBanner couvre tous
+            les écrans, et chacun affiche ses propres erreurs avec réessai. */}
 
         {/* Legal */}
         <Stack.Screen name="CGU" component={CGUScreen} />

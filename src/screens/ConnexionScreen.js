@@ -6,8 +6,8 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import MalawLogo from '../components/MalawLogo';
-import GoogleLogo from '../components/GoogleLogo';
 import { login, PIN_LENGTH } from '../api/auth';
+import { normalizeSenegalPhone } from '../utils/phone';
 
 export default function ConnexionScreen({ navigation }) {
   const C = useColors();
@@ -23,8 +23,8 @@ export default function ConnexionScreen({ navigation }) {
 
   // Connexion directe téléphone + PIN : aucune vérification OTP à cette étape.
   const handleLogin = async () => {
-    const digits = telephone.replace(/\D/g, '');
-    if (digits.length < 8) {
+    const phone = normalizeSenegalPhone(telephone);
+    if (!phone) {
       setError(a.invalidPhone);
       return;
     }
@@ -35,7 +35,6 @@ export default function ConnexionScreen({ navigation }) {
     setError('');
     setLoading(true);
     try {
-      const phone = `+221${digits.startsWith('221') ? digits.slice(3) : digits}`;
       await login(phone, pin);
       navigation.replace('Main');
     } catch (e) {
@@ -140,27 +139,8 @@ export default function ConnexionScreen({ navigation }) {
           >
             <Text style={S.createAccountBtnText}>{a.signupLink}</Text>
           </TouchableOpacity>
-
-          {/* Divider */}
-          <View style={S.divider}>
-            <View style={S.dividerLine} />
-            <View style={S.dividerTextBg}>
-              <Text style={S.dividerText}>{a.orContinueWith}</Text>
-            </View>
-            <View style={S.dividerLine} />
-          </View>
-
-          {/* Social buttons */}
-          <View style={S.socialRow}>
-            <TouchableOpacity style={S.socialBtn}>
-              <GoogleLogo size={18} />
-              <Text style={S.socialBtnText}>Google</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={S.socialBtn}>
-              <Ionicons name="logo-apple" size={20} color={C.charcoal} />
-              <Text style={S.socialBtnText}>Apple</Text>
-            </TouchableOpacity>
-          </View>
+          {/* Pas de boutons Google / Apple : ils étaient affichés sans
+              aucune action, et le backend n'a pas de connexion sociale. */}
         </View>
 
         {/* Footer */}

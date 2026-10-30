@@ -6,8 +6,8 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import MalawLogo from '../components/MalawLogo';
-import GoogleLogo from '../components/GoogleLogo';
 import { sendOtp, PIN_LENGTH } from '../api/auth';
+import { normalizeSenegalPhone } from '../utils/phone';
 import { pickAvatar } from '../utils/pickAvatar';
 
 export default function InscriptionScreen({ navigation }) {
@@ -37,8 +37,8 @@ export default function InscriptionScreen({ navigation }) {
       setError(a.nameRequired);
       return;
     }
-    const digits = form.telephone.replace(/\D/g, '');
-    if (digits.length < 8) {
+    const phone = normalizeSenegalPhone(form.telephone);
+    if (!phone) {
       setError(a.invalidPhone);
       return;
     }
@@ -57,7 +57,6 @@ export default function InscriptionScreen({ navigation }) {
     setError('');
     setLoading(true);
     try {
-      const phone = `+221${digits.startsWith('221') ? digits.slice(3) : digits}`;
       const res = await sendOtp(phone);
       navigation.navigate('OTP', {
         phone,
@@ -88,7 +87,7 @@ export default function InscriptionScreen({ navigation }) {
         <View style={S.bgDecorGreen} />
 
         {/* Retour vers Connexion */}
-        <TouchableOpacity style={S.backBtn} onPress={() => navigation.navigate('Connexion')}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.navigate('Connexion')}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
 
@@ -203,28 +202,16 @@ export default function InscriptionScreen({ navigation }) {
               {accepted && <Text style={S.checkmark}>✓</Text>}
             </View>
             <Text style={S.cguText}>
-              {a.cguPrefix}<Text style={S.cguLink}>{a.cguTerms}</Text>{a.cguAnd}<Text style={S.cguLink}>{a.cguPrivacy}</Text>
+              {a.cguPrefix}
+              {/* Le client doit pouvoir lire ce qu'il accepte. */}
+              <Text style={S.cguLink} onPress={() => navigation.navigate('CGU')}>{a.cguTerms}</Text>
+              {a.cguAnd}
+              <Text style={S.cguLink} onPress={() => navigation.navigate('Confidentialite')}>{a.cguPrivacy}</Text>
             </Text>
           </TouchableOpacity>
 
-          {/* Divider */}
-          <View style={S.divider}>
-            <View style={S.dividerLine} />
-            <Text style={S.dividerText}>{a.orContinueWith}</Text>
-            <View style={S.dividerLine} />
-          </View>
-
-          {/* Social buttons */}
-          <View style={S.socialRow}>
-            <TouchableOpacity style={S.socialBtn}>
-              <GoogleLogo size={18} />
-              <Text style={S.socialBtnText}>Google</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={S.socialBtn}>
-              <Ionicons name="logo-apple" size={20} color={C.charcoal} />
-              <Text style={S.socialBtnText}>Apple</Text>
-            </TouchableOpacity>
-          </View>
+          {/* Pas de boutons Google / Apple : ils étaient affichés sans
+              aucune action, et le backend n'a pas de connexion sociale. */}
 
           {error ? <Text style={S.errorText}>{error}</Text> : null}
 

@@ -99,7 +99,7 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
 
       if (!position) {
         // eslint-disable-next-line no-console
-        console.warn('[accueil] position indisponible — permission refusée ou GPS coupé');
+        if (__DEV__) console.warn('[accueil] position indisponible — permission refusée ou GPS coupé');
         return;
       }
 
@@ -111,11 +111,11 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
         if (place) setLocationLabel(place.name ?? place.address);
         else {
           // eslint-disable-next-line no-console
-          console.warn('[accueil] géocodage inverse sans résultat pour', position);
+          if (__DEV__) console.warn('[accueil] géocodage inverse sans résultat pour', position);
         }
       } catch (e) {
         // eslint-disable-next-line no-console
-        console.warn('[accueil] géocodage inverse en échec :', e?.status ?? '', e?.message ?? e);
+        if (__DEV__) console.warn('[accueil] géocodage inverse en échec :', e?.status ?? '', e?.message ?? e);
       }
     } catch (e) {
       // Message du serveur affiché tel quel : « Impossible de joindre le

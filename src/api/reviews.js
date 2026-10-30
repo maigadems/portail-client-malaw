@@ -8,8 +8,9 @@ import { api } from './client';
  * l'ignore de toute façon s'il n'y a pas eu de livreur). Règles côté serveur :
  *   - la commande doit être DELIVERED (400 sinon) ;
  *   - une seule évaluation par commande (409 « Order already reviewed »).
- * Le serveur ne renvoie pas sur GET /orders/:id l'existence d'un avis : c'est
- * le 409 qui fait foi, l'écran doit donc le traiter comme un cas normal.
+ * GET /orders/:id expose `review: { id }` quand un avis existe, ce qui suffit
+ * à masquer le bouton « Évaluer ». Le 409 reste traité comme un cas normal :
+ * deux appareils peuvent évaluer la même commande en même temps.
  */
 export function submitReview(orderId, { restaurantRating, restaurantComment, courierRating, courierComment }) {
   return api(`/orders/${encodeURIComponent(orderId)}/review`, {

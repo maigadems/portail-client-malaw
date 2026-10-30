@@ -59,6 +59,21 @@
 - **D9 était déjà fait** : Paramètres envoie la langue au serveur.
 - **D5 n'a pas nécessité de changement d'API** : `Restaurant.address` existe déjà et est renvoyée par la liste.
 
+### Décisions du 30 octobre (après validation)
+
+| Décision | Mise en œuvre |
+|---|---|
+| Commits sur les dépôts existants | 6 commits de rattrapage puis 1 commit par chantier, sur `main`, sans push |
+| Paiement d'une commande annulée → circuit admin | `PaymentOutcomeService` ouvre une demande de remboursement `REQUESTED` (console admin → Remboursements → « À examiner »), notifie l'équipe support. Même circuit qu'une annulation de commande payée. |
+| La commande doit être payée | Espèces retirées (app et serveur) ; le restaurant ne voit, n'est notifié et n'accepte (409 `ORDER_NOT_PAID`) qu'une commande payée ; paiement **simulé** (`POST /payments/simulate/:orderId`) tant qu'UnitechPay est en mode stub, refusé dès qu'un vrai prestataire est configuré |
+| Adresse non modifiable pendant une livraison | 409 `ADDRESS_IN_USE` tant qu'une commande en cours l'utilise. Une fois la commande livrée, la modification est permise et réécrit l'adresse des commandes passées (choix assumé). |
+| Garder l'anglais, au moindre coût | `tr('Texte français')` + dictionnaire unique `src/i18n/en.js` ; test garde-fou ; plus aucun texte en dur non traduit |
+| EAS | Reporté |
+
+**Restent à relire par un humain :**
+- les CGU et la politique de confidentialité (traduction de travail ; affirmations sur les « mots de passe », la « gestion des cookies » et les délais de remboursement) ;
+- le bandeau promo codé en dur sur chaque fiche restaurant (« MALAW15 · Expire dans 2j »).
+
 ### Questions toujours ouvertes
 
 1. Git : faut-il initialiser le dépôt et commiter l'existant ? (La session de l'app livreur a annoncé un commit de `api backend`.)

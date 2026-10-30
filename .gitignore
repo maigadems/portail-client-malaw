@@ -30,8 +30,13 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
+# local env files — `.env` porte l'adresse du backend de CHAQUE poste
+# (IP locale) : il ne se partage pas. Le modèle commun est `.env.example`.
+.env
 .env*.local
+
+# sortie de `npm run check:bundle`
+.expo-export-check/
 
 # typescript
 *.tsbuildinfo

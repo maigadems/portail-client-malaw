@@ -23,8 +23,8 @@ export default {
     runtimeVersion: { policy: 'appVersion' },
     orientation: 'portrait',
     // Permet d'ouvrir directement une fiche restaurant/plat depuis un lien
-    // partagé (malaw://restaurant/:id, malaw://plat/:id) — voir
-    // navigation/linking.js.
+    // partagé (malaw://restaurant/:id, malaw://plat/:restaurantId/:itemId) —
+    // voir `linking` dans navigation/AppNavigator.js.
     scheme: 'malaw',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
@@ -67,6 +67,8 @@ export default {
       // Requis depuis le SDK 57 : expo-status-bar embarque désormais un
       // plugin de config natif.
       'expo-status-bar',
+      // Jetons de session dans le trousseau (iOS) / Keystore (Android).
+      'expo-secure-store',
       [
         'expo-image-picker',
         {

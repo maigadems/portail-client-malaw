@@ -92,6 +92,12 @@ export default function PaiementScreen({ navigation, route }) {
       try {
         const data = await getPaymentUrl(orderId);
         if (cancelled) return;
+        // Déjà réglée entre-temps (webhook arrivé après la fermeture de la
+        // page, autre appareil) : rien à payer, on rejoint les commandes.
+        if (data?.paymentStatus === 'PAID' || data?.paymentStatus === 'AUTHORIZED') {
+          goToOrders(null);
+          return;
+        }
         setPaymentUrl(data?.paymentUrl ?? null);
         if (data?.paymentStatus) setStatus(data.paymentStatus);
       } catch (e) {
@@ -101,7 +107,7 @@ export default function PaiementScreen({ navigation, route }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [orderId, paymentUrl]);
+  }, [orderId, paymentUrl, goToOrders]);
 
   /**
    * Interroge le serveur plusieurs fois : le webhook du prestataire arrive
@@ -194,7 +200,7 @@ export default function PaiementScreen({ navigation, route }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity onPress={handleAbandon} disabled={busy}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={handleAbandon} disabled={busy}>
           <Text style={[S.backIcon, busy && S.disabled]}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{pay.title}</Text>
@@ -300,7 +306,7 @@ export default function PaiementScreen({ navigation, route }) {
       >
         <View style={[S.container, { paddingTop: insets.top }]}>
           <View style={S.header}>
-            <TouchableOpacity onPress={closeWebview}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={closeWebview}>
               <Text style={S.backIcon}>←</Text>
             </TouchableOpacity>
             <Text style={S.headerTitle}>{pay.webviewTitle}</Text>

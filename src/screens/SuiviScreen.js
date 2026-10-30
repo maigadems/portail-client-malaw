@@ -16,7 +16,14 @@ import TopBar from '../components/TopBar';
 import BottomNavBar from '../components/BottomNavBar';
 import { useCart } from '../context/CartContext';
 import { useActiveOrder } from '../context/OrderContext';
-import { TRACKING_STEP_IDS, resolveTrackingStep, isOrderTrackable } from '../api/tracking';
+import {
+  TRACKING_STEP_IDS,
+  resolveTrackingStep,
+  isOrderTrackable,
+  canCustomerCancel,
+  needsOnlinePayment,
+} from '../api/tracking';
+import { cancelOrder } from '../api/orders';
 import { getRoute } from '../api/geo';
 import { staticMapUri } from '../api/staticMap';
 import { PAYMENT_METHODS } from '../constants/payments';
@@ -44,8 +51,9 @@ export default function SuiviScreen({ navigation }) {
   const S = styles(C);
   const { t } = useLang();
   const tr = t.tracking;
-  const { lastOrder } = useCart();
-  const { order: activeOrder, courierPosition, loading, trackOrder } = useActiveOrder();
+  const { lastOrder, setLastOrder } = useCart();
+  const { order: activeOrder, courierPosition, loading, trackOrder, stopTracking } = useActiveOrder();
+  const [cancelling, setCancelling] = useState(false);
 
   // La commande ouverte depuis l'historique n'est pas forcément celle que le
   // contexte suivait : on la lui confie pour que l'abonnement temps réel se
@@ -212,6 +220,37 @@ export default function SuiviScreen({ navigation }) {
     Linking.openURL(`tel:${courierPhone}`).catch(() => {
       Alert.alert(tr.callErrorTitle, tr.callErrorSub);
     });
+  };
+
+  // Un paiement en ligne laissé en attente se reprend d'ici : avant, seul
+  // l'écran Détail le proposait, et il ne s'ouvre que pour une commande
+  // terminée — une commande en cours impayée n'avait aucune issue.
+  const showPay = needsOnlinePayment(order);
+  const showCancel = canCustomerCancel(order);
+
+  const confirmCancel = () => {
+    if (cancelling) return;
+    Alert.alert(tr.cancelConfirmTitle, tr.cancelConfirmMsg, [
+      { text: tr.cancelKeep, style: 'cancel' },
+      {
+        text: tr.cancelConfirmYes,
+        style: 'destructive',
+        onPress: async () => {
+          setCancelling(true);
+          try {
+            const cancelled = await cancelOrder(order.id, 'Annulée par le client');
+            // La commande close reste affichée (bandeau « annulée ») via
+            // lastOrder ; le contexte cesse de la suivre.
+            setLastOrder({ ...order, ...cancelled });
+            await stopTracking();
+          } catch (e) {
+            Alert.alert(tr.cancelErrorTitle, e.message);
+          } finally {
+            setCancelling(false);
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -382,6 +421,33 @@ export default function SuiviScreen({ navigation }) {
                     ))}
                   </View>
                 </View>
+              ) : null}
+
+              {showPay ? (
+                <View style={S.payPendingCard}>
+                  <Text style={S.payPendingTitle}>{tr.payPendingTitle}</Text>
+                  <Text style={S.payPendingSub}>{tr.payPendingSub}</Text>
+                  <TouchableOpacity
+                    style={S.payNowBtn}
+                    onPress={() => navigation.navigate('Paiement', { orderId: order.id })}
+                    accessibilityRole="button"
+                  >
+                    <Text style={S.payNowBtnText}>{tr.payNow}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {showCancel ? (
+                <TouchableOpacity
+                  style={S.cancelLink}
+                  onPress={confirmCancel}
+                  disabled={cancelling}
+                  accessibilityRole="button"
+                >
+                  {cancelling
+                    ? <ActivityIndicator color="#DC2626" />
+                    : <Text style={S.cancelLinkText}>{tr.cancelOrder}</Text>}
+                </TouchableOpacity>
               ) : null}
             </View>
           </>
@@ -811,6 +877,49 @@ const styles = (C) => StyleSheet.create({
     fontFamily: Fonts.epilogue.bold,
     color: C.white,
     letterSpacing: 2,
+  },
+  payPendingCard: {
+    backgroundColor: C.offWhite,
+    borderRadius: 20,
+    padding: 20,
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: C.gold,
+  },
+  payPendingTitle: {
+    fontSize: 15,
+    fontFamily: Fonts.manrope.bold,
+    color: C.darkGreen,
+  },
+  payPendingSub: {
+    fontSize: 13,
+    fontFamily: Fonts.manrope.regular,
+    color: C.charcoal,
+    lineHeight: 19,
+  },
+  payNowBtn: {
+    marginTop: 6,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: C.darkGreen,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  payNowBtnText: {
+    fontSize: 14,
+    fontFamily: Fonts.manrope.bold,
+    color: C.white,
+  },
+  cancelLink: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cancelLinkText: {
+    fontSize: 14,
+    fontFamily: Fonts.manrope.semiBold,
+    color: '#DC2626',
+    textDecorationLine: 'underline',
   },
   detailsSection: {
     marginTop: 12,

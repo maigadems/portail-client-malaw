@@ -1,3 +1,5 @@
+import { isOnlinePayment } from '../constants/payments';
+
 /**
  * Traduit le statut backend d'une commande en étapes d'affichage pour
  * SuiviScreen. Reflète fidèlement le cycle de vie serveur :
@@ -75,4 +77,28 @@ export function orderDisplayStatus(order) {
  *  (ni livrée, ni annulée, ni expirée/archivée). */
 export function isOrderTrackable(order) {
   return orderDisplayStatus(order) === 'pending';
+}
+
+/**
+ * Statuts où le client annule lui-même : tant que le repas n'est pas parti
+ * avec le livreur. Miroir de `customerCanCancel` côté serveur
+ * (orders.service.ts) — le serveur reste juge, ceci ne sert qu'à n'afficher
+ * le bouton que lorsqu'il a une chance d'aboutir.
+ */
+const CUSTOMER_CANCELLABLE = ['PENDING', 'ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP'];
+
+export function canCustomerCancel(order) {
+  return !!order && !order.archivedAt && CUSTOMER_CANCELLABLE.includes(order.status);
+}
+
+/**
+ * La commande attend-elle un règlement en ligne que le client peut encore
+ * faire ? Faux pour les espèces, les commandes réglées, annulées, livrées
+ * ou expirées : leur proposer « Payer » ferait encaisser un repas qui ne
+ * partira pas (le serveur le refuse désormais, en 409 ORDER_NOT_PAYABLE).
+ */
+export function needsOnlinePayment(order) {
+  if (!order || order.archivedAt) return false;
+  if (order.status === 'CANCELLED' || order.status === 'DELIVERED') return false;
+  return isOnlinePayment(order.paymentMethod) && order.paymentStatus === 'PENDING';
 }

@@ -8,7 +8,7 @@ import { useCart } from '../context/CartContext';
 import { useLang } from '../context/LanguageContext';
 import { getOrder, getOrderHistory } from '../api/orders';
 import { imageSource } from '../api/restaurants';
-import { orderDisplayStatus, isOrderTrackable } from '../api/tracking';
+import { orderDisplayStatus, isOrderTrackable, needsOnlinePayment } from '../api/tracking';
 import { PAYMENT_METHODS } from '../constants/payments';
 
 /**
@@ -85,7 +85,7 @@ export default function DetailCommandeScreen({ navigation, route }) {
 
   const header = (
     <View style={S.topBar}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()} style={S.backBtn}>
         <Text style={S.backIcon}>←</Text>
       </TouchableOpacity>
       <Text style={S.topBarTitle}>{o.detailTitle}</Text>
@@ -127,7 +127,9 @@ export default function DetailCommandeScreen({ navigation, route }) {
   const payStatus = o.paymentStatus[order.paymentStatus] ?? order.paymentStatus;
 
   const canReview = order.status === 'DELIVERED' && !order.review;
-  const canResumePayment = order.paymentStatus === 'PENDING';
+  // `paymentStatus === 'PENDING'` seul proposait « Payer » sur des commandes
+  // annulées, expirées ou réglées en espèces.
+  const canResumePayment = needsOnlinePayment(order);
 
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>

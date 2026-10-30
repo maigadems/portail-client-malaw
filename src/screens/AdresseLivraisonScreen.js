@@ -5,8 +5,12 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
-import { listAddresses, ensureAddress } from '../api/orders';
-import { createAddress } from '../api/addresses';
+import {
+  listAddresses,
+  createAddress,
+  saveCurrentPosition,
+  CURRENT_POSITION_LABEL,
+} from '../api/addresses';
 import { getCurrentPosition, hasLocationPermission, reverseGeocode } from '../api/geo';
 import { askLocationPermission } from '../utils/askLocation';
 import { staticMapUri } from '../api/staticMap';
@@ -92,7 +96,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
   const currentPositionOption = gps
     ? {
         id: 'tpl-current',
-        label: 'Ma position',
+        label: CURRENT_POSITION_LABEL,
         icon: '📍',
         line: gpsPlace?.address ?? `Position GPS (${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)})`,
         latitude: gps.latitude,
@@ -186,8 +190,6 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         // Point de carte sans enregistrement demandé : il faut tout de même
         // le persister — la commande référence une adresse en base, c'est
         // elle que reçoit le livreur et qui sert au calcul d'itinéraire.
-        // `createAddress` (et non `ensureAddress`) car ce dernier réutilise
-        // une adresse de même libellé, ce qui écraserait le point choisi.
         saved = await createAddress({
           label: 'Livraison ponctuelle',
           line: addr.line,
@@ -199,9 +201,13 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         // commande référencerait une adresse effacée. Le libellé
         // « Livraison ponctuelle » la distingue des adresses nommées ; le
         // client peut la supprimer depuis son profil.
+      } else if (currentPositionOption && selected === currentPositionOption.id) {
+        // « Ma position » : persistée à la volée, au point GPS d'aujourd'hui
+        // (jamais celui d'une commande précédente).
+        saved = await saveCurrentPosition(addr);
       } else {
-        // Adresse déjà enregistrée, ou « Ma position » : persistée à la volée.
-        saved = await ensureAddress(addr);
+        // Adresse déjà enregistrée : rien à créer.
+        saved = addr;
       }
       cart.setAddress(saved);
       navigation.navigate('SelectionPaiement');
@@ -216,7 +222,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
     <View style={[S.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={S.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>Adresse de livraison</Text>

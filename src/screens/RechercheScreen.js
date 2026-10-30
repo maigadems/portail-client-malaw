@@ -10,9 +10,8 @@ import ClosedOverlay from '../components/ClosedOverlay';
 import { apiPublic } from '../api/client';
 import {
   listRestaurantsNearby,
-  getRestaurant,
+  listNearbyDishes,
   toRestaurantCard,
-  toMenuItemCard,
   neighborhoodOf,
 } from '../api/restaurants';
 
@@ -24,10 +23,9 @@ const MAX_RECENT_SEARCHES = 3;
 // caractère.
 const SEARCH_DEBOUNCE_MS = 400;
 
-// Nombre de fiches dont on charge le menu pour alimenter la section
-// « Plats ». Le serveur n'expose pas de recherche de plats : on compose la
-// liste à partir des menus des restaurants les plus proches, et ce plafond
-// borne le nombre de requêtes.
+// Nombre de restaurants proches dont les plats alimentent la section
+// « Plats » (un seul appel, GET /menu-items/nearby). Le mot-clé est appliqué
+// localement : le corpus ne se recharge que sur les filtres serveur.
 const MENU_FETCH_LIMIT = 12;
 
 // Ordre d'affichage des catégories de plats — mêmes valeurs que celles
@@ -164,21 +162,12 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
     setErrorPlats(null);
     (async () => {
       try {
-        const { items } = await listRestaurantsNearby({
+        const dishes = await listNearbyDishes({
           ...(activeCuisine ? { cuisine: activeCuisine } : {}),
           ...(openOnly ? { openOnly: true } : {}),
-          limit: MENU_FETCH_LIMIT,
+          restaurants: MENU_FETCH_LIMIT,
         });
-        const details = await Promise.all(items.map((x) => getRestaurant(x.id).catch(() => null)));
         if (!active) return;
-        const dishes = [];
-        for (const d of details) {
-          if (!d?.menu) continue;
-          const resto = toRestaurantCard(d);
-          for (const m of d.menu) {
-            dishes.push({ ...toMenuItemCard(m), restaurant: d.name, resto });
-          }
-        }
         setPlats(dishes);
       } catch (e) {
         if (active) setErrorPlats(e?.message ?? 'Chargement des plats impossible.');

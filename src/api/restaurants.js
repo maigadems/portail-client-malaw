@@ -1,5 +1,5 @@
 import { apiPublic, API_URL } from './client';
-import { getCurrentPosition, hasLocationPermission, reverseGeocode } from './geo';
+import { getCurrentPosition, hasLocationPermission } from './geo';
 
 /**
  * Restaurants & menus — endpoints publics :
@@ -94,6 +94,7 @@ export function toRestaurantCard(r) {
     distanceLabel: formatDistance(r.distanceKm),
     latitude: r.latitude ?? null,
     longitude: r.longitude ?? null,
+    address: r.address ?? null,
     // État d'ouverture, lu directement sur la liste : le client doit voir
     // qu'un restaurant est fermé AVANT d'ouvrir sa fiche. `isOpen` est déjà
     // recalculé côté serveur à partir des horaires et de la fermeture
@@ -110,25 +111,18 @@ export function formatDistance(km) {
   return `${km.toFixed(1).replace('.', ',')} km`;
 }
 
-// Quartier du restaurant, résolu une seule fois par établissement : la liste
-// d'accueil ne bouge pas d'un restaurant à l'autre au fil des sessions, donc
-// mettre en cache évite de re-géocoder les mêmes coordonnées à chaque
-// affichage de l'écran.
-const neighborhoodCache = new Map();
-
-/** Coordonnées du restaurant → nom de quartier lisible (ou null si absent). */
+/**
+ * Localisation lisible du restaurant.
+ *
+ * C'est l'adresse saisie par le restaurateur (`Restaurant.address`), déjà
+ * présente dans la liste. Elle était auparavant recalculée par géocodage
+ * inverse, une requête par restaurant à chaque affichage : coûteux en
+ * données mobiles et en quota Mapbox, pour un résultat souvent moins précis.
+ * Reste asynchrone pour ne pas changer les écrans appelants.
+ */
 export async function neighborhoodOf(restaurant) {
-  const { id, latitude, longitude } = restaurant;
-  if (latitude == null || longitude == null) return null;
-  if (neighborhoodCache.has(id)) return neighborhoodCache.get(id);
-  try {
-    const place = await reverseGeocode(latitude, longitude);
-    const label = place?.name ?? place?.address ?? null;
-    neighborhoodCache.set(id, label);
-    return label;
-  } catch {
-    return null;
-  }
+  const address = restaurant?.address ?? restaurant?.raw?.address ?? null;
+  return address?.trim() || null;
 }
 
 /** MenuItem API → forme attendue par DetailRestaurant / DetailPlat. */
@@ -177,6 +171,34 @@ export async function listRestaurantsNearby(params = {}) {
   });
 
   return { items, position };
+}
+
+/**
+ * Plats disponibles des restaurants les plus proches, en un seul appel :
+ *   GET /menu-items/nearby → { restaurants: [...], items: [menuItem…] }
+ * Remplace la liste + une fiche complète par restaurant (13 requêtes).
+ * Chaque plat est rendu avec la carte de son restaurant.
+ */
+export async function listNearbyDishes(params = {}) {
+  let position = null;
+  try {
+    if (await hasLocationPermission()) position = await getCurrentPosition();
+  } catch {
+    position = null;
+  }
+  const qs = new URLSearchParams({
+    ...params,
+    ...(position ? { lat: position.latitude, lng: position.longitude } : {}),
+  }).toString();
+  const data = await apiPublic(`/menu-items/nearby${qs ? `?${qs}` : ''}`);
+
+  const restaurants = new Map((data?.restaurants ?? []).map((r) => [r.id, toRestaurantCard(r)]));
+  return (data?.items ?? [])
+    .filter((m) => restaurants.has(m.restaurantId))
+    .map((m) => {
+      const resto = restaurants.get(m.restaurantId);
+      return { ...toMenuItemCard(m), restaurant: resto.name, resto };
+    });
 }
 
 export function getRestaurant(id) {

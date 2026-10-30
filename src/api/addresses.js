@@ -72,3 +72,43 @@ export function updateAddress(id, { label, line, latitude, longitude, isDefault 
 export function deleteAddress(id) {
   return api(`/users/me/addresses/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
+
+export const CURRENT_POSITION_LABEL = 'Ma position';
+/** En deçà, deux relevés GPS désignent le même point de livraison. */
+const SAME_PLACE_METERS = 50;
+
+/** Distance en mètres entre deux points (haversine). */
+export function distanceMeters(a, b) {
+  const R = 6371000;
+  const rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.latitude - a.latitude);
+  const dLng = rad(b.longitude - a.longitude);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Enregistre la position GPS actuelle comme adresse de livraison.
+ *
+ * L'ancienne logique réutilisait toute adresse déjà nommée « Ma position »,
+ * quelles que soient ses coordonnées : un client qui avait commandé une fois
+ * depuis chez lui puis commandait depuis son bureau envoyait le livreur…
+ * chez lui. On ne réutilise donc l'adresse existante que si c'est le même
+ * point ; sinon on en crée une nouvelle et on retire l'ancienne du carnet
+ * (le serveur l'archive si des commandes la référencent : l'historique
+ * garde la bonne adresse).
+ */
+export async function saveCurrentPosition({ line, latitude, longitude }) {
+  const existing = (await listAddresses()).filter((a) => a.label === CURRENT_POSITION_LABEL);
+  const same = existing.find(
+    (a) => a.latitude != null && distanceMeters(a, { latitude, longitude }) <= SAME_PLACE_METERS,
+  );
+  if (same) return same;
+
+  const created = await createAddress({ label: CURRENT_POSITION_LABEL, line, latitude, longitude });
+  // Nettoyage au mieux : un échec ici ne doit pas empêcher la commande.
+  await Promise.all(existing.map((a) => deleteAddress(a.id).catch(() => {})));
+  return { ...created, icon: addressIcon(created.label) };
+}

@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 
 import { hasLocationPermission } from '../api/geo';
 import { Alert } from '../components/AppAlert';
+import { tr } from '../i18n/tr';
 
 /**
  * Demande la localisation en expliquant d'abord pourquoi.
@@ -35,10 +36,10 @@ export async function askLocationPermission(reason) {
   // Explication AVANT l'invite système : l'utilisateur décide en connaissance
   // de cause, ce qui évite le refus réflexe.
   const accepted = await confirm({
-    title: 'Autoriser la localisation',
-    message: `${reason}\n\nVous pourrez la désactiver à tout moment dans les réglages de votre téléphone.`,
-    confirmText: 'Continuer',
-    cancelText: 'Plus tard',
+    title: tr('Autoriser la localisation'),
+    message: `${reason}\n\n${tr('Vous pourrez la désactiver à tout moment dans les réglages de votre téléphone.')}`,
+    confirmText: tr('Continuer'),
+    cancelText: tr('Plus tard'),
   });
   if (!accepted) return false;
 
@@ -59,15 +60,15 @@ export async function askLocationPermission(reason) {
  */
 async function openSettingsFlow(reason) {
   const go = await confirm({
-    title: 'Localisation désactivée',
+    title: tr('Localisation désactivée'),
     message:
       `${reason}\n\n` +
-      "L'autorisation a été refusée. Pour l'activer :\n" +
+      `${tr("L'autorisation a été refusée. Pour l'activer :")}\n` +
       (Platform.OS === 'ios'
-        ? '  Réglages → Malaw → Position → « Lorsque l’app est active »'
-        : '  Paramètres → Autorisations → Position → Autoriser'),
-    confirmText: 'Ouvrir les réglages',
-    cancelText: 'Plus tard',
+        ? `  ${tr('Réglages → Malaw → Position → « Lorsque l’app est active »')}`
+        : `  ${tr('Paramètres → Autorisations → Position → Autoriser')}`),
+    confirmText: tr('Ouvrir les réglages'),
+    cancelText: tr('Plus tard'),
   });
   if (go) await Linking.openSettings().catch(() => {});
   // Même si les réglages s'ouvrent, la permission n'est pas accordée à cet

@@ -14,6 +14,7 @@ import {
 } from '../api/addresses';
 import { reverseGeocode } from '../api/geo';
 import { Alert } from '../components/AppAlert';
+import { useTr } from '../context/LanguageContext';
 
 /**
  * Deuxième étape de l'enregistrement d'une adresse : son type et son nom.
@@ -26,6 +27,7 @@ import { Alert } from '../components/AppAlert';
  * `address` est fourni en plus lors d'une modification.
  */
 export default function EditionAdresseScreen({ navigation, route }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -93,7 +95,7 @@ export default function EditionAdresseScreen({ navigation, route }) {
       if (picked && navigation.canGoBack()) navigation.pop(2);
       else navigation.goBack();
     } catch (e) {
-      Alert.alert('Adresse', e?.message ?? "Impossible d'enregistrer cette adresse.");
+      Alert.alert(tr('Adresse'), e?.message ?? "Impossible d'enregistrer cette adresse.");
     } finally {
       setSaving(false);
     }
@@ -101,8 +103,8 @@ export default function EditionAdresseScreen({ navigation, route }) {
 
   const handleDelete = () => {
     Alert.alert(
-      'Supprimer cette adresse',
-      `« ${existing.label} » sera retirée de vos adresses enregistrées.`,
+      tr('Supprimer cette adresse'),
+      tr('« {name} » sera retirée de vos adresses enregistrées.', { name: existing.label }),
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -115,7 +117,7 @@ export default function EditionAdresseScreen({ navigation, route }) {
               else navigation.goBack();
             } catch (e) {
               // Le serveur refuse si l'adresse est rattachée à une commande.
-              Alert.alert('Adresse', e?.message ?? 'Impossible de supprimer cette adresse.');
+              Alert.alert(tr('Adresse'), e?.message ?? 'Impossible de supprimer cette adresse.');
             }
           },
         },
@@ -126,11 +128,11 @@ export default function EditionAdresseScreen({ navigation, route }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>
-          {isEditing ? "Modifier l'adresse" : 'Nouvelle adresse'}
+          {isEditing ? tr('Modifier l\'adresse') : tr('Nouvelle adresse')}
         </Text>
         <View style={{ width: 32 }} />
       </View>
@@ -151,9 +153,9 @@ export default function EditionAdresseScreen({ navigation, route }) {
         >
           <Text style={S.pickedPin}>📍</Text>
           <View style={S.pickedBody}>
-            <Text style={S.pickedLabel}>Position choisie</Text>
+            <Text style={S.pickedLabel}>{tr('Position choisie')}</Text>
             <Text style={S.pickedAddress} numberOfLines={3}>
-              {resolvedAddress || 'Aucune position sélectionnée'}
+              {resolvedAddress || tr('Aucune position sélectionnée')}
             </Text>
             {point && (
               <Text style={S.pickedCoords}>
@@ -166,10 +168,10 @@ export default function EditionAdresseScreen({ navigation, route }) {
 
         {/* Adresse lisible — c'est ce que lit le livreur */}
         <View style={S.block}>
-          <Text style={S.sectionTitle}>Adresse</Text>
+          <Text style={S.sectionTitle}>{tr('Adresse')}</Text>
           <TextInput
             style={S.lineInput}
-            placeholder="Ex : Rue 10, Medina — portail bleu, 2e étage"
+            placeholder={tr('Ex : Rue 10, Medina — portail bleu, 2e étage')}
             placeholderTextColor={C.placeholder}
             value={line}
             onChangeText={setLine}
@@ -177,13 +179,13 @@ export default function EditionAdresseScreen({ navigation, route }) {
             maxLength={255}
           />
           <Text style={S.hint}>
-            Précisez les repères utiles au livreur (portail, étage, point de rendez-vous).
+            {tr('Précisez les repères utiles au livreur (portail, étage, point de rendez-vous).')}
           </Text>
         </View>
 
         {/* Type d'adresse */}
         <View style={S.block}>
-          <Text style={S.sectionTitle}>Enregistrer comme</Text>
+          <Text style={S.sectionTitle}>{tr('Enregistrer comme')}</Text>
           <View style={S.typeRow}>
             {ADDRESS_TYPES.map((t) => (
               <TouchableOpacity
@@ -199,7 +201,7 @@ export default function EditionAdresseScreen({ navigation, route }) {
           {type === 'custom' && (
             <TextInput
               style={S.customInput}
-              placeholder="Nom de cette adresse (ex : Chez Maman, Salle de sport)"
+              placeholder={tr('Nom de cette adresse (ex : Chez Maman, Salle de sport)')}
               placeholderTextColor={C.placeholder}
               value={customLabel}
               onChangeText={setCustomLabel}
@@ -210,13 +212,13 @@ export default function EditionAdresseScreen({ navigation, route }) {
 
         {isEditing && (
           <TouchableOpacity style={S.deleteBtn} onPress={handleDelete}>
-            <Text style={S.deleteBtnText}>Supprimer cette adresse</Text>
+            <Text style={S.deleteBtnText}>{tr('Supprimer cette adresse')}</Text>
           </TouchableOpacity>
         )}
       </ScrollView>
 
       <View style={[S.cta, { paddingBottom: insets.bottom + 12 }]}>
-        {!point && <Text style={S.ctaHint}>Choisissez d'abord un lieu sur la carte.</Text>}
+        {!point && <Text style={S.ctaHint}>{tr('Choisissez d\'abord un lieu sur la carte.')}</Text>}
         <TouchableOpacity
           style={[S.ctaBtn, !canSave && { opacity: 0.5 }]}
           onPress={handleSave}

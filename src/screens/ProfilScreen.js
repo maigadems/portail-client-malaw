@@ -9,7 +9,7 @@ import { useLang } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
 import { useUser, formatPhone } from '../hooks/useUser';
 import { logout, updateProfile } from '../api/auth';
-import { listAddresses } from '../api/addresses';
+import { listAddresses, addressDisplayLabel } from '../api/addresses';
 import { pickAvatar } from '../utils/pickAvatar';
 import { uploadAvatar } from '../api/uploads';
 import { getSettings, updateSettings } from '../api/settings';
@@ -275,7 +275,7 @@ export default function ProfilScreen({ navigation }) {
                   <Text style={S.addressIconText}>{addr.icon}</Text>
                 </View>
                 <View style={S.addressText}>
-                  <Text style={S.addressType}>{addr.label}</Text>
+                  <Text style={S.addressType}>{addressDisplayLabel(addr.label)}</Text>
                   <Text style={S.addressValue} numberOfLines={2}>{addr.line}</Text>
                 </View>
                 <Text style={S.addressChevron}>›</Text>

@@ -1,5 +1,6 @@
 import { apiPublic, API_URL } from './client';
 import { getCurrentPosition, hasLocationPermission } from './geo';
+import { tr } from '../i18n/tr';
 
 /**
  * Restaurants & menus — endpoints publics :
@@ -214,7 +215,8 @@ export function getRestaurantHours(id) {
   return apiPublic(`/restaurants/${encodeURIComponent(id)}/hours`);
 }
 
-const DAY_LABELS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+// Fonction et non constante : les jours suivent la langue courante.
+const dayLabels = () => [tr('Dimanche'), tr('Lundi'), tr('Mardi'), tr('Mercredi'), tr('Jeudi'), tr('Vendredi'), tr('Samedi')];
 
 /** 1380 → "23h00", 630 → "10h30" */
 export function formatMinutes(min) {
@@ -230,12 +232,12 @@ export function formatMinutes(min) {
  */
 export function describeOpening(hours, now = new Date()) {
   if (!hours) return null;
-  if (hours.manualClosed) return { open: false, text: 'Fermé actuellement' };
+  if (hours.manualClosed) return { open: false, text: tr('Fermé actuellement') };
 
   const slots = hours.items ?? [];
   if (slots.length === 0) {
     // Aucun horaire déclaré : on s'en tient au drapeau isOpen du restaurant.
-    return { open: !!hours.isOpen, text: hours.isOpen ? 'Ouvert' : 'Fermé' };
+    return { open: !!hours.isOpen, text: hours.isOpen ? tr('Ouvert') : tr('Fermé') };
   }
 
   const day = now.getUTCDay();
@@ -243,10 +245,10 @@ export function describeOpening(hours, now = new Date()) {
   const today = slots.filter((s) => s.dayOfWeek === day).sort((a, b) => a.opensAt - b.opensAt);
 
   const current = today.find((s) => minutes >= s.opensAt && minutes < s.closesAt);
-  if (current) return { open: true, text: `Ouvert · Ferme à ${formatMinutes(current.closesAt)}` };
+  if (current) return { open: true, text: tr('Ouvert · Ferme à {time}', { time: formatMinutes(current.closesAt) }) };
 
   const next = today.find((s) => s.opensAt > minutes);
-  if (next) return { open: false, text: `Fermé · Ouvre à ${formatMinutes(next.opensAt)}` };
+  if (next) return { open: false, text: tr('Fermé · Ouvre à {time}', { time: formatMinutes(next.opensAt) }) };
 
   // Rien d'autre aujourd'hui : on cherche le prochain jour ouvré.
   for (let i = 1; i <= 7; i++) {
@@ -255,17 +257,22 @@ export function describeOpening(hours, now = new Date()) {
       .filter((s) => s.dayOfWeek === d)
       .sort((a, b) => a.opensAt - b.opensAt)[0];
     if (first) {
-      const when = i === 1 ? 'demain' : DAY_LABELS[d].toLowerCase();
-      return { open: false, text: `Fermé · Ouvre ${when} à ${formatMinutes(first.opensAt)}` };
+      const time = formatMinutes(first.opensAt);
+      return {
+        open: false,
+        text: i === 1
+          ? tr('Fermé · Ouvre demain à {time}', { time })
+          : tr('Fermé · Ouvre {day} à {time}', { day: dayLabels()[d], time }),
+      };
     }
   }
-  return { open: false, text: 'Fermé' };
+  return { open: false, text: tr('Fermé') };
 }
 
 /** Grille lisible pour un affichage semaine (une ligne par jour). */
 export function weeklyHours(hours) {
   const slots = hours?.items ?? [];
-  return DAY_LABELS.map((label, dayOfWeek) => {
+  return dayLabels().map((label, dayOfWeek) => {
     const day = slots
       .filter((s) => s.dayOfWeek === dayOfWeek)
       .sort((a, b) => a.opensAt - b.opensAt)

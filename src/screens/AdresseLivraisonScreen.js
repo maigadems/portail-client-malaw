@@ -10,13 +10,16 @@ import {
   createAddress,
   saveCurrentPosition,
   CURRENT_POSITION_LABEL,
+  addressDisplayLabel,
 } from '../api/addresses';
 import { getCurrentPosition, hasLocationPermission, reverseGeocode } from '../api/geo';
 import { askLocationPermission } from '../utils/askLocation';
 import { staticMapUri } from '../api/staticMap';
 import { Alert } from '../components/AppAlert';
+import { useTr } from '../context/LanguageContext';
 
 export default function AdresseLivraisonScreen({ navigation, route }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -45,7 +48,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
     try {
       const granted = askPermission
         ? await askLocationPermission(
-            'Malaw utilise votre position pour proposer votre adresse actuelle et livrer au bon endroit.',
+            tr('Malaw utilise votre position pour proposer votre adresse actuelle et livrer au bon endroit.'),
           )
         : await hasLocationPermission();
       if (!granted) return null;
@@ -98,7 +101,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         id: 'tpl-current',
         label: CURRENT_POSITION_LABEL,
         icon: '📍',
-        line: gpsPlace?.address ?? `Position GPS (${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)})`,
+        line: gpsPlace?.address ?? tr('Position GPS ({lat}, {lng})', { lat: gps.latitude.toFixed(5), lng: gps.longitude.toFixed(5) }),
         latitude: gps.latitude,
         longitude: gps.longitude,
         isTemplate: true,
@@ -109,9 +112,9 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
   const pickedOption = picked
     ? {
         id: 'map-picked',
-        label: 'Point choisi sur la carte',
+        label: tr('Point choisi sur la carte'),
         icon: '🗺️',
-        line: picked.line || `Position (${picked.latitude.toFixed(5)}, ${picked.longitude.toFixed(5)})`,
+        line: picked.line || tr('Position ({lat}, {lng})', { lat: picked.latitude.toFixed(5), lng: picked.longitude.toFixed(5) }),
         latitude: picked.latitude,
         longitude: picked.longitude,
         isTemplate: true,
@@ -182,9 +185,9 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         // parcours. iOS n'a pas d'équivalent natif — on s'y contente d'une
         // alerte, seul moyen de confirmer sans ajouter de dépendance.
         if (Platform.OS === 'android') {
-          ToastAndroid.show(`« ${newName.trim()} » enregistrée`, ToastAndroid.SHORT);
+          ToastAndroid.show(tr('« {name} » enregistrée', { name: newName.trim() }), ToastAndroid.SHORT);
         } else {
-          Alert.alert('Adresse enregistrée', `« ${newName.trim()} » a été ajoutée à vos adresses.`);
+          Alert.alert(tr('Adresse enregistrée'), tr('« {name} » a été ajoutée à vos adresses.', { name: newName.trim() }));
         }
       } else if (pickedOption && selected === pickedOption.id) {
         // Point de carte sans enregistrement demandé : il faut tout de même
@@ -212,7 +215,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
       cart.setAddress(saved);
       navigation.navigate('SelectionPaiement');
     } catch (e) {
-      Alert.alert('Adresse', e.message);
+      Alert.alert(tr('Adresse'), e.message);
     } finally {
       setSaving(false);
     }
@@ -222,16 +225,16 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
     <View style={[S.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
-        <Text style={S.headerTitle}>Adresse de livraison</Text>
+        <Text style={S.headerTitle}>{tr('Adresse de livraison')}</Text>
         <View style={{ width: 32 }} />
       </View>
 
       {/* Step indicator */}
       <View style={S.stepBar}>
-        {['Adresse', 'Paiement', 'Récap'].map((s, i) => (
+        {[tr('Adresse'), tr('Paiement'), tr('Récap')].map((s, i) => (
           <View key={s} style={S.stepItem}>
             <View style={[S.stepCircle, i === 0 && S.stepCircleActive]}>
               <Text style={[S.stepNum, i === 0 && S.stepNumActive]}>{i + 1}</Text>
@@ -263,8 +266,8 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         <TouchableOpacity style={S.mapPickBtn} onPress={chooseOnMap}>
           <Text style={S.mapPickIcon}>🗺️</Text>
           <View style={{ flex: 1 }}>
-            <Text style={S.mapPickTitle}>Choisir sur la carte</Text>
-            <Text style={S.mapPickSub}>Positionnez le repère à l'endroit exact de livraison</Text>
+            <Text style={S.mapPickTitle}>{tr('Choisir sur la carte')}</Text>
+            <Text style={S.mapPickSub}>{tr('Positionnez le repère à l\'endroit exact de livraison')}</Text>
           </View>
           <Text style={S.mapPickChevron}>›</Text>
         </TouchableOpacity>
@@ -302,9 +305,9 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
                     {saveIt && <Text style={S.checkboxMark}>✓</Text>}
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={S.saveLabel}>Enregistrer cette adresse</Text>
+                    <Text style={S.saveLabel}>{tr('Enregistrer cette adresse')}</Text>
                     <Text style={S.saveHint}>
-                      Retrouvez-la en un geste lors de vos prochaines commandes
+                      {tr('Retrouvez-la en un geste lors de vos prochaines commandes')}
                     </Text>
                   </View>
                   <Text style={S.saveIcon}>{saveIt ? '⭐' : '☆'}</Text>
@@ -313,7 +316,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
                 {saveIt && (
                   <TextInput
                     style={S.nameInput}
-                    placeholder="Nom de l'adresse (ex : Chez Maman, Salle de sport)"
+                    placeholder={tr('Nom de l\'adresse (ex : Chez Maman, Salle de sport)')}
                     placeholderTextColor={C.placeholder}
                     value={newName}
                     onChangeText={setNewName}
@@ -338,7 +341,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
               <Text style={S.addrIcon}>📍</Text>
             </View>
             <View style={S.addrInfo}>
-              <Text style={S.addrType}>Ma position</Text>
+              <Text style={S.addrType}>{tr('Ma position')}</Text>
               <Text style={S.addrAddress} numberOfLines={2}>{currentPositionOption.line}</Text>
             </View>
             <View style={[S.radioOuter, selected === currentPositionOption.id && S.radioOuterActive]}>
@@ -353,9 +356,9 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
               <Text style={S.addrIcon}>📍</Text>
             </View>
             <View style={S.addrInfo}>
-              <Text style={S.addrType}>Utiliser ma position</Text>
+              <Text style={S.addrType}>{tr('Utiliser ma position')}</Text>
               <Text style={S.addrAddress}>
-                {locating ? 'Localisation en cours…' : 'Activer la localisation pour livrer au bon endroit'}
+                {locating ? tr('Localisation en cours…') : tr('Activer la localisation pour livrer au bon endroit')}
               </Text>
             </View>
           </TouchableOpacity>
@@ -364,7 +367,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         {/* Adresses enregistrées */}
         {addresses.length > 0 && (
           <View style={S.sectionBlock}>
-            <Text style={S.sectionTitle}>Adresses enregistrées</Text>
+            <Text style={S.sectionTitle}>{tr('Adresses enregistrées')}</Text>
             {addresses.map(addr => (
               <TouchableOpacity key={addr.id} style={[S.addrCard, selected === addr.id && S.addrCardActive]} onPress={() => setSelected(addr.id)}>
                 <View style={S.addrIconBg}>
@@ -372,7 +375,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
                 </View>
                 <View style={S.addrInfo}>
                   <View style={S.addrTopRow}>
-                    <Text style={S.addrType}>{addr.label}</Text>
+                    <Text style={S.addrType}>{addressDisplayLabel(addr.label)}</Text>
                   </View>
                   <Text style={S.addrAddress}>{addr.line}</Text>
                   {addr.detail ? <Text style={S.addrDetail}>{addr.detail}</Text> : null}
@@ -392,14 +395,14 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         {/* Cocher « enregistrer » sans nommer l'adresse mènerait à un libellé
             vide dans le carnet : on l'indique plutôt que d'échouer au clic. */}
         {willSaveNew && newName.trim().length < 2 && (
-          <Text style={S.ctaHint}>Donnez un nom à cette adresse pour l'enregistrer.</Text>
+          <Text style={S.ctaHint}>{tr('Donnez un nom à cette adresse pour l\'enregistrer.')}</Text>
         )}
         <TouchableOpacity style={[S.ctaBtn, !canContinue && { opacity: 0.7 }]} onPress={handleContinue} disabled={!canContinue}>
           {saving ? (
             <ActivityIndicator color={C.white} />
           ) : (
             <>
-              <Text style={S.ctaBtnText}>Continuer vers le paiement</Text>
+              <Text style={S.ctaBtnText}>{tr('Continuer vers le paiement')}</Text>
               <Text style={S.ctaBtnArrow}>→</Text>
             </>
           )}

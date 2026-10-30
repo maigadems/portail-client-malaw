@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { API_URL } from '../api/client';
+import { useTr } from '../context/LanguageContext';
 
 /**
  * Bandeau « hors ligne ».
@@ -85,6 +86,7 @@ export async function probeNetwork() {
 }
 
 export default function OfflineBanner() {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -152,9 +154,9 @@ export default function OfflineBanner() {
     >
       <Text style={S.icon}>📡</Text>
       <View style={S.textBlock}>
-        <Text style={S.title}>Pas de connexion</Text>
+        <Text style={S.title}>{tr('Pas de connexion')}</Text>
         <Text style={S.sub}>
-          {checking ? 'Nouvelle tentative…' : 'Les informations affichées peuvent être dépassées.'}
+          {checking ? tr('Nouvelle tentative…') : tr('Les informations affichées peuvent être dépassées.')}
         </Text>
       </View>
       <TouchableOpacity style={S.retryBtn} onPress={runProbe} disabled={checking}>

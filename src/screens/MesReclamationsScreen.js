@@ -6,6 +6,7 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { listMyDisputes, getDispute, DISPUTE_CATEGORIES, DISPUTE_STATUS_LABELS } from '../api/disputes';
+import { dateLocale } from '../i18n/tr';
 
 /**
  * Suivi des réclamations du client.
@@ -29,7 +30,7 @@ function categoryLabel(value) {
 
 function formatDate(value) {
   if (!value) return null;
-  return new Date(value).toLocaleDateString('fr-FR', {
+  return new Date(value).toLocaleDateString(dateLocale(), {
     day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }

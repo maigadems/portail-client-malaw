@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Colors, Fonts } from '../constants/theme';
 import { navigationRef } from '../navigation/AppNavigator';
+import { tr } from '../i18n/tr';
 
 /**
  * Filet de sécurité de rendu.
@@ -65,10 +66,9 @@ export default class ErrorBoundary extends React.Component {
             <Text style={styles.icon}>🛠️</Text>
           </View>
 
-          <Text style={styles.title}>Une erreur est survenue</Text>
+          <Text style={styles.title}>{tr('Une erreur est survenue')}</Text>
           <Text style={styles.subtitle}>
-            L'application a rencontré un problème inattendu. Vos commandes en
-            cours ne sont pas affectées : elles sont enregistrées chez nous.
+            {tr("L'application a rencontré un problème inattendu. Vos commandes en cours ne sont pas affectées : elles sont enregistrées chez nous.")}
           </Text>
 
           {/* Le message technique n'a de sens que pour l'équipe : on l'affiche
@@ -80,11 +80,11 @@ export default class ErrorBoundary extends React.Component {
           ) : null}
 
           <TouchableOpacity style={styles.primaryBtn} onPress={this.handleRetry}>
-            <Text style={styles.primaryBtnText}>↺ Réessayer</Text>
+            <Text style={styles.primaryBtnText}>{tr('↺ Réessayer')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.secondaryBtn} onPress={this.handleGoHome}>
-            <Text style={styles.secondaryBtnText}>Retour à l'accueil</Text>
+            <Text style={styles.secondaryBtnText}>{tr('Retour à l\'accueil')}</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>

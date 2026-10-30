@@ -9,6 +9,7 @@ import { useCart } from '../context/CartContext';
 import { createDispute, DISPUTE_CATEGORIES, DISPUTE_STATUS_LABELS } from '../api/disputes';
 import { listMyOrders } from '../api/orders';
 import { Alert } from '../components/AppAlert';
+import { dateLocale } from '../i18n/tr';
 
 // Nombre de commandes proposées au choix quand l'écran est ouvert sans
 // commande : au-delà, le client ne signale plus « à chaud ».
@@ -160,7 +161,7 @@ export default function LitigeScreen({ navigation, route }) {
               {recent.map((candidate) => {
                 const selected = picked?.id === candidate.id;
                 const date = candidate.createdAt
-                  ? new Date(candidate.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                  ? new Date(candidate.createdAt).toLocaleDateString(dateLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
                   : '';
                 return (
                   <TouchableOpacity

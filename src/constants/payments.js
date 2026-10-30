@@ -12,6 +12,7 @@
  * prestataire et renvoie un `paymentUrl` : l'app DOIT alors passer par
  * l'écran Paiement, sinon la commande reste impayée.
  */
+import { tr } from '../i18n/tr';
 export const PAYMENT_METHODS = [
   {
     id: 'wave',
@@ -19,7 +20,7 @@ export const PAYMENT_METHODS = [
     label: 'Wave',
     desc: 'Mobile Money',
     logo: require('../../assets/images/logo circulaire wave.png'),
-    badge: 'Recommandé',
+    get badge() { return tr('Recommandé'); },
     online: true,
   },
   {
@@ -37,7 +38,7 @@ export const PAYMENT_METHODS = [
  * Libellé d'un moyen de paiement, y compris CASH : des commandes en espèces
  * passées avant sa suppression figurent encore dans l'historique.
  */
-const LEGACY_LABELS = { CASH: 'Espèces' };
+const LEGACY_LABELS = { get CASH() { return tr('Espèces'); } };
 
 export function paymentLabelFor(apiValue) {
   return PAYMENT_METHODS.find((m) => m.api === apiValue)?.label ?? LEGACY_LABELS[apiValue] ?? apiValue ?? '—';

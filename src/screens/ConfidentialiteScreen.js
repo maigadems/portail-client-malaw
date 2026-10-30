@@ -1,48 +1,66 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
+import { useTr } from '../context/LanguageContext';
 
-const SECTIONS = [
-  { icon: '📊', title: 'Données collectées', body: "Nous collectons : nom, email, numéro de téléphone, adresses de livraison, historique des commandes, données de localisation (avec votre accord), et données d'utilisation de l'app pour améliorer nos services." },
-  { icon: '🎯', title: 'Utilisation des données', body: "Vos données servent à : traiter vos commandes, personnaliser votre expérience, vous envoyer des notifications de commande, améliorer nos services, et prévenir la fraude. Nous n'utilisons jamais vos données à des fins publicitaires tierces sans votre consentement." },
-  { icon: '🔒', title: 'Sécurité', body: "Nous utilisons le chiffrement SSL/TLS pour toutes les transmissions. Vos mots de passe sont hachés et ne sont jamais stockés en clair. Les données de paiement transitent par des prestataires certifiés PCI-DSS (Wave, Orange Money)." },
-  { icon: '🤝', title: 'Partage des données', body: "Nous partageons vos données uniquement avec : les restaurants pour traiter votre commande (nom, adresse, numéro de téléphone), les coursiers pour la livraison (nom, adresse de livraison), et les prestataires de paiement pour les transactions." },
-  { icon: '📍', title: 'Localisation', body: "La géolocalisation est utilisée uniquement pour suggérer les restaurants proches et calculer les délais de livraison. Vous pouvez désactiver l'accès à la localisation dans les paramètres de votre téléphone à tout moment." },
-  { icon: '🍪', title: 'Cookies et traceurs', body: "L'application utilise des cookies fonctionnels (nécessaires au bon fonctionnement) et des cookies analytiques (pour comprendre l'utilisation). Vous pouvez gérer vos préférences dans Paramètres > Gestion des cookies." },
-  { icon: '⚖️', title: 'Vos droits (Loi sénégalaise)', body: "Conformément à la loi n°2008-12 sur la protection des données personnelles au Sénégal, vous avez le droit d'accéder à vos données, de les rectifier, de les supprimer et de vous opposer à leur traitement." },
-  { icon: '📧', title: 'Contact DPO', body: "Pour exercer vos droits ou pour toute question, contactez notre Délégué à la Protection des Données : dpo@malaw.sn — Réponse garantie sous 30 jours ouvrables." },
+const DPO_EMAIL = 'dpo@malaw.sn';
+
+// Fonction : le texte suit la langue courante. Contenu juridique à faire
+// valider (« mots de passe », menu « Gestion des cookies » inexistant…).
+const sections = (tr) => [
+  { icon: '📊', title: tr('Données collectées'), body: tr("Nous collectons : nom, email, numéro de téléphone, adresses de livraison, historique des commandes, données de localisation (avec votre accord), et données d'utilisation de l'app pour améliorer nos services.") },
+  { icon: '🎯', title: tr('Utilisation des données'), body: tr("Vos données servent à : traiter vos commandes, personnaliser votre expérience, vous envoyer des notifications de commande, améliorer nos services, et prévenir la fraude. Nous n'utilisons jamais vos données à des fins publicitaires tierces sans votre consentement.") },
+  { icon: '🔒', title: tr('Sécurité'), body: tr('Nous utilisons le chiffrement SSL/TLS pour toutes les transmissions. Vos mots de passe sont hachés et ne sont jamais stockés en clair. Les données de paiement transitent par des prestataires certifiés PCI-DSS (Wave, Orange Money).') },
+  { icon: '🤝', title: tr('Partage des données'), body: tr('Nous partageons vos données uniquement avec : les restaurants pour traiter votre commande (nom, adresse, numéro de téléphone), les coursiers pour la livraison (nom, adresse de livraison), et les prestataires de paiement pour les transactions.') },
+  { icon: '📍', title: tr('Localisation'), body: tr("La géolocalisation est utilisée uniquement pour suggérer les restaurants proches et calculer les délais de livraison. Vous pouvez désactiver l'accès à la localisation dans les paramètres de votre téléphone à tout moment.") },
+  { icon: '🍪', title: tr('Cookies et traceurs'), body: tr("L'application utilise des cookies fonctionnels (nécessaires au bon fonctionnement) et des cookies analytiques (pour comprendre l'utilisation). Vous pouvez gérer vos préférences dans Paramètres > Gestion des cookies.") },
+  { icon: '⚖️', title: tr('Vos droits (Loi sénégalaise)'), body: tr("Conformément à la loi n°2008-12 sur la protection des données personnelles au Sénégal, vous avez le droit d'accéder à vos données, de les rectifier, de les supprimer et de vous opposer à leur traitement.") },
+  { icon: '📧', title: tr('Contact DPO'), body: tr('Pour exercer vos droits ou pour toute question, contactez notre Délégué à la Protection des Données : {email} — Réponse garantie sous 30 jours ouvrables.', { email: DPO_EMAIL }) },
+];
+
+/**
+ * Les quatre droits étaient affichés comme des boutons sans action. Chacun
+ * mène désormais quelque part : la suppression vers Paramètres (où elle est
+ * réellement possible), les autres vers un e-mail au DPO.
+ */
+const rights = (tr) => [
+  { label: tr('Accès à mes données'), mailSubject: 'Droit d’accès' },
+  { label: tr('Rectification'), mailSubject: 'Droit de rectification' },
+  { label: tr('Suppression de compte'), screen: 'Parametres' },
+  { label: tr('Opposition au traitement'), mailSubject: 'Droit d’opposition' },
 ];
 
 export default function ConfidentialiteScreen({ navigation }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()} style={S.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()} style={S.backBtn}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
-        <Text style={S.headerTitle}>Confidentialité</Text>
+        <Text style={S.headerTitle}>{tr('Confidentialité')}</Text>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={S.scroll}>
         <View style={S.heroBanner}>
           <Text style={S.heroEmoji}>🔐</Text>
-          <Text style={S.heroTitle}>Politique de confidentialité</Text>
-          <Text style={S.heroDate}>Dernière mise à jour : 1er Juin 2024</Text>
+          <Text style={S.heroTitle}>{tr('Politique de confidentialité')}</Text>
+          <Text style={S.heroDate}>{tr('Dernière mise à jour : 1er Juin 2024')}</Text>
         </View>
 
         <View style={S.intro}>
           <Text style={S.introText}>
-            Chez Malaw, la protection de vos données personnelles est une priorité. Cette politique explique comment nous collectons, utilisons et protégeons vos informations.
+            {tr('Chez Malaw, la protection de vos données personnelles est une priorité. Cette politique explique comment nous collectons, utilisons et protégeons vos informations.')}
           </Text>
         </View>
 
-        {SECTIONS.map((s, i) => (
+        {sections(tr).map((s, i) => (
           <View key={i} style={S.section}>
             <View style={S.sectionHeader}>
               <Text style={S.sectionIcon}>{s.icon}</Text>
@@ -53,10 +71,19 @@ export default function ConfidentialiteScreen({ navigation }) {
         ))}
 
         <View style={S.rightsCard}>
-          <Text style={S.rightsTitle}>Exercer vos droits</Text>
-          {['Accès à mes données', 'Rectification', 'Suppression de compte', 'Opposition au traitement'].map((r, i) => (
-            <TouchableOpacity key={i} style={S.rightRow}>
-              <Text style={S.rightLabel}>{r}</Text>
+          <Text style={S.rightsTitle}>{tr('Exercer vos droits')}</Text>
+          {rights(tr).map((r, i) => (
+            <TouchableOpacity
+              key={i}
+              style={S.rightRow}
+              accessibilityRole="button"
+              onPress={() =>
+                r.screen
+                  ? navigation.navigate(r.screen)
+                  : Linking.openURL(`mailto:${DPO_EMAIL}?subject=${encodeURIComponent(r.mailSubject)}`).catch(() => {})
+              }
+            >
+              <Text style={S.rightLabel}>{r.label}</Text>
               <Text style={S.rightChevron}>›</Text>
             </TouchableOpacity>
           ))}

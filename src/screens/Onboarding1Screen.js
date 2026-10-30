@@ -4,8 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import MalawLogo from '../components/MalawLogo';
+import { useTr } from '../context/LanguageContext';
 
 export default function Onboarding1Screen({ navigation }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -20,7 +22,7 @@ export default function Onboarding1Screen({ navigation }) {
           <Text style={S.logoText}>Malaw</Text>
         </View>
         <TouchableOpacity onPress={() => navigation.navigate('Connexion')}>
-          <Text style={S.skipText}>Passer</Text>
+          <Text style={S.skipText}>{tr('Passer')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -30,7 +32,7 @@ export default function Onboarding1Screen({ navigation }) {
         <View style={S.heroCard}>
           <Image source={require('../../assets/images/onboarding 1.png')} style={S.heroImage} resizeMode="cover" />
           <View style={S.floatingCard}>
-            <Text style={S.floatingCardText}>⭐ 4.8  Plat du jour</Text>
+            <Text style={S.floatingCardText}>{tr('⭐ 4.8  Plat du jour')}</Text>
           </View>
         </View>
       </View>
@@ -50,12 +52,12 @@ export default function Onboarding1Screen({ navigation }) {
         </View>
 
         <TouchableOpacity style={S.nextBtn} onPress={() => navigation.navigate('Onboarding2')}>
-          <Text style={S.nextBtnText}>Suivant</Text>
+          <Text style={S.nextBtnText}>{tr('Suivant')}</Text>
           <Text style={S.nextBtnArrow}>→</Text>
         </TouchableOpacity>
 
         <TouchableOpacity onPress={() => navigation.navigate('Connexion')}>
-          <Text style={S.skipText}>Passer l'étape</Text>
+          <Text style={S.skipText}>{tr('Passer l\'étape')}</Text>
         </TouchableOpacity>
       </View>
     </View>

@@ -2,18 +2,22 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Fonts } from '../constants/theme';
+import { useTr } from '../context/LanguageContext';
 
-const PRESETS = {
-  cart: { icon: 'cart-outline', title: 'Votre panier est vide', subtitle: 'Ajoutez des plats depuis nos restaurants partenaires pour commencer.', cta: 'Explorer les restaurants' },
-  orders: { emoji: '📦', title: 'Aucune commande', subtitle: 'Vous n\'avez pas encore passé de commande. Votre prochaine aventure culinaire vous attend !', cta: 'Commander maintenant' },
-  search: { emoji: '🔍', title: 'Aucun résultat', subtitle: 'Essayez avec d\'autres mots-clés ou explorez nos catégories.', cta: 'Effacer la recherche' },
-  favorites: { emoji: '❤️', title: 'Aucun favori', subtitle: 'Enregistrez vos restaurants préférés pour les retrouver facilement.', cta: 'Découvrir des restaurants' },
-  notifications: { emoji: '🔔', title: 'Aucune notification', subtitle: 'Vous êtes à jour ! Les mises à jour de vos commandes apparaîtront ici.', cta: null },
-  address: { emoji: '📍', title: 'Aucune adresse', subtitle: 'Ajoutez une adresse de livraison pour recevoir vos commandes.', cta: 'Ajouter une adresse' },
-};
+// Fonction : les textes suivent la langue courante.
+const presets = (tr) => ({
+  cart: { icon: 'cart-outline', title: tr('Votre panier est vide'), subtitle: tr('Ajoutez des plats depuis nos restaurants partenaires pour commencer.'), cta: tr('Explorer les restaurants') },
+  orders: { emoji: '📦', title: tr('Aucune commande'), subtitle: tr("Vous n'avez pas encore passé de commande. Votre prochaine aventure culinaire vous attend !"), cta: tr('Commander maintenant') },
+  search: { emoji: '🔍', title: tr('Aucun résultat'), subtitle: tr("Essayez avec d'autres mots-clés ou explorez nos catégories."), cta: tr('Effacer la recherche') },
+  favorites: { emoji: '❤️', title: tr('Aucun favori'), subtitle: tr('Enregistrez vos restaurants préférés pour les retrouver facilement.'), cta: tr('Découvrir des restaurants') },
+  notifications: { emoji: '🔔', title: tr('Aucune notification'), subtitle: tr('Vous êtes à jour ! Les mises à jour de vos commandes apparaîtront ici.'), cta: null },
+  address: { emoji: '📍', title: tr('Aucune adresse'), subtitle: tr('Ajoutez une adresse de livraison pour recevoir vos commandes.'), cta: tr('Ajouter une adresse') },
+});
 
 export default function EmptyState({ type = 'orders', onCta, customEmoji, customTitle, customSubtitle, customCta }) {
-  const preset = PRESETS[type] || PRESETS.orders;
+  const tr = useTr();
+  const all = presets(tr);
+  const preset = all[type] || all.orders;
   const icon = preset.icon;
   const emoji = customEmoji || preset.emoji;
   const title = customTitle || preset.title;

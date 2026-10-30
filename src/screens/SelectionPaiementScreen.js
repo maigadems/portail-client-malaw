@@ -5,8 +5,10 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
 import { PAYMENT_METHODS, paymentById } from '../constants/payments';
+import { useTr } from '../context/LanguageContext';
 
 export default function SelectionPaiementScreen({ navigation }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -31,16 +33,16 @@ export default function SelectionPaiementScreen({ navigation }) {
     <View style={[S.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
-        <Text style={S.headerTitle}>Mode de paiement</Text>
+        <Text style={S.headerTitle}>{tr('Mode de paiement')}</Text>
         <View style={{ width: 32 }} />
       </View>
 
       {/* Step indicator */}
       <View style={S.stepBar}>
-        {['Adresse', 'Paiement', 'Récap'].map((s, i) => (
+        {[tr('Adresse'), tr('Paiement'), tr('Récap')].map((s, i) => (
           <View key={s} style={S.stepItem}>
             <View style={[S.stepCircle, i < 2 && S.stepCircleDone, i === 1 && S.stepCircleActive]}>
               <Text style={[S.stepNum, (i < 2) && S.stepNumDone]}>{i < 1 ? '✓' : i + 1}</Text>
@@ -55,13 +57,13 @@ export default function SelectionPaiementScreen({ navigation }) {
 
         {/* Order summary mini */}
         <View style={S.orderMini}>
-          <Text style={S.orderMiniTitle}>Résumé commande</Text>
+          <Text style={S.orderMiniTitle}>{tr('Résumé commande')}</Text>
           <View style={S.orderMiniRow}>
             <Text style={S.orderMiniLabel}>{cart.restaurant?.name}</Text>
             <Text style={S.orderMiniValue}>{cart.subtotal.toLocaleString()} FCFA</Text>
           </View>
           <View style={S.orderMiniRow}>
-            <Text style={S.orderMiniLabel}>Livraison</Text>
+            <Text style={S.orderMiniLabel}>{tr('Livraison')}</Text>
             <Text style={S.orderMiniValue}>
               {cart.deliveryFee > 0 ? `${cart.deliveryFee.toLocaleString()} FCFA` : 'Gratuite'}
             </Text>
@@ -74,14 +76,14 @@ export default function SelectionPaiementScreen({ navigation }) {
           )}
           <View style={S.orderMiniDivider} />
           <View style={S.orderMiniRow}>
-            <Text style={S.orderMiniTotal}>Total</Text>
+            <Text style={S.orderMiniTotal}>{tr('Total')}</Text>
             <Text style={S.orderMiniTotalValue}>{cart.total.toLocaleString()} FCFA</Text>
           </View>
         </View>
 
         {/* Payment methods */}
         <View style={S.sectionBlock}>
-          <Text style={S.sectionTitle}>Choisissez votre moyen de paiement</Text>
+          <Text style={S.sectionTitle}>{tr('Choisissez votre moyen de paiement')}</Text>
           {PAYMENT_METHODS.map(method => (
             <TouchableOpacity key={method.id} style={[S.methodCard, selected === method.id && S.methodCardActive]} onPress={() => setSelected(method.id)}>
               <View style={S.methodIconBg}>
@@ -99,8 +101,8 @@ export default function SelectionPaiementScreen({ navigation }) {
                 <Text style={S.methodDesc}>{method.desc}</Text>
                 <Text style={S.methodSub}>
                   {method.online
-                    ? 'Vous serez redirigé vers la page de paiement.'
-                    : 'Aucun prélèvement maintenant.'}
+                    ? tr('Vous serez redirigé vers la page de paiement.')
+                    : tr('Aucun prélèvement maintenant.')}
                 </Text>
               </View>
               <View style={[S.radioOuter, selected === method.id && S.radioOuterActive]}>
@@ -120,12 +122,12 @@ export default function SelectionPaiementScreen({ navigation }) {
       <View style={[S.cta, { paddingBottom: insets.bottom + 12 }]}>
         <View style={S.ctaSummary}>
           <Text style={S.ctaSummaryLabel}>
-            {selectedMethod?.online ? `Via ${selectedMethod.label}` : 'Paiement à la livraison'}
+            {tr('Via {method}', { method: selectedMethod?.label ?? '' })}
           </Text>
           <Text style={S.ctaSummaryAmount}>{cart.total.toLocaleString()} FCFA</Text>
         </View>
         <TouchableOpacity style={S.ctaBtn} onPress={handleContinue}>
-          <Text style={S.ctaBtnText}>Voir le récapitulatif</Text>
+          <Text style={S.ctaBtnText}>{tr('Voir le récapitulatif')}</Text>
           <Text style={S.ctaBtnArrow}>→</Text>
         </TouchableOpacity>
       </View>

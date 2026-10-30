@@ -26,6 +26,7 @@ import {
 import { getOrder } from '../api/orders';
 import { isOrderTrackable } from '../api/tracking';
 import { Alert } from '../components/AppAlert';
+import { dateLocale } from '../i18n/tr';
 
 /** Fil de notifications in-app. */
 
@@ -55,7 +56,7 @@ function relativeDate(iso, n) {
   if (hours < 24) return n.hoursAgo.replace('{n}', hours);
   const days = Math.round(hours / 24);
   if (days < 7) return n.daysAgo.replace('{n}', days);
-  return new Date(at).toLocaleDateString('fr-FR');
+  return new Date(at).toLocaleDateString(dateLocale());
 }
 
 export default function NotificationsScreen({ navigation }) {

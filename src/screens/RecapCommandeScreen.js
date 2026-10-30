@@ -3,8 +3,10 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
+import { addressDisplayLabel } from '../api/addresses';
 import { useColors } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
+import { useTr } from '../context/LanguageContext';
 import { useActiveOrder } from '../context/OrderContext';
 import { createOrder, getOrder, newIdempotencyKey } from '../api/orders';
 import { paymentById, isOnlinePayment } from '../constants/payments';
@@ -14,6 +16,7 @@ export default function RecapCommandeScreen({ navigation }) {
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
+  const tr = useTr();
   const cart = useCart();
   const { trackOrder } = useActiveOrder();
   const { restaurant, items, address, coupon, subtotal, deliveryFee, discount, total } = cart;
@@ -78,7 +81,7 @@ export default function RecapCommandeScreen({ navigation }) {
   const handlePay = async () => {
     if (submitting.current) return;
     if (!items.length || !restaurant || !address || !cart.payment) {
-      Alert.alert('Commande', 'Votre commande est incomplète (panier, adresse ou paiement manquant).');
+      Alert.alert(tr('Commande'), tr('Votre commande est incomplète (panier, adresse ou paiement manquant).'));
       return;
     }
     submitting.current = true;
@@ -94,8 +97,8 @@ export default function RecapCommandeScreen({ navigation }) {
       if (order?.paymentStatus === 'FAILED') {
         idemRef.current = { key: newIdempotencyKey(), signature: cartSignature };
         Alert.alert(
-          'Paiement',
-          "Le paiement n'a pas pu être lancé et la commande a été annulée. Vous pouvez réessayer.",
+          tr('Paiement'),
+          tr("Le paiement n'a pas pu être lancé et la commande a été annulée. Vous pouvez réessayer."),
         );
         return;
       }
@@ -112,11 +115,11 @@ export default function RecapCommandeScreen({ navigation }) {
           proceed(await getOrder(existingId));
           return;
         } catch (e2) {
-          Alert.alert('Commande', e2.message);
+          Alert.alert(tr('Commande'), e2.message);
           return;
         }
       }
-      Alert.alert('Commande', e.message);
+      Alert.alert(tr('Commande'), e.message);
     } finally {
       submitting.current = false;
       setLoading(false);
@@ -127,16 +130,16 @@ export default function RecapCommandeScreen({ navigation }) {
     <View style={[S.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
-        <Text style={S.headerTitle}>Récapitulatif</Text>
+        <Text style={S.headerTitle}>{tr('Récapitulatif')}</Text>
         <View style={{ width: 32 }} />
       </View>
 
       {/* Step indicator */}
       <View style={S.stepBar}>
-        {['Adresse', 'Paiement', 'Récap'].map((s, i) => (
+        {[tr('Adresse'), tr('Paiement'), tr('Récap')].map((s, i) => (
           <View key={s} style={S.stepItem}>
             <View style={[S.stepCircle, S.stepCircleDone]}>
               <Text style={S.stepNum}>{i < 2 ? '✓' : '3'}</Text>
@@ -165,13 +168,13 @@ export default function RecapCommandeScreen({ navigation }) {
             </View>
           </View>
           <TouchableOpacity onPress={() => navigation.navigate('Panier')}>
-            <Text style={S.modifyLink}>Modifier</Text>
+            <Text style={S.modifyLink}>{tr('Modifier')}</Text>
           </TouchableOpacity>
         </View>
 
         {/* Items */}
         <View style={S.card}>
-          <Text style={S.cardTitle}>Articles commandés</Text>
+          <Text style={S.cardTitle}>{tr('Articles commandés')}</Text>
           {items.map((item, i) => (
             <View key={item.id}>
               <View style={S.itemRow}>
@@ -194,20 +197,20 @@ export default function RecapCommandeScreen({ navigation }) {
         {/* Delivery address */}
         <View style={S.card}>
           <View style={S.cardHeaderRow}>
-            <Text style={S.cardTitle}>Livraison</Text>
+            <Text style={S.cardTitle}>{tr('Livraison')}</Text>
             <TouchableOpacity onPress={() => navigation.navigate('AdresseLivraison')}>
-              <Text style={S.modifyLink}>Modifier</Text>
+              <Text style={S.modifyLink}>{tr('Modifier')}</Text>
             </TouchableOpacity>
           </View>
           <View style={S.addrRow}>
             <Text style={S.addrIcon}>📍</Text>
             <View style={S.addrText}>
-              <Text style={S.addrType}>{address?.label}</Text>
+              <Text style={S.addrType}>{addressDisplayLabel(address?.label)}</Text>
               <Text style={S.addrAddress}>{address?.line}</Text>
               {/* Pas de délai de repli inventé : sans donnée du restaurant,
                   la ligne disparaît. */}
               {restaurant?.time ? (
-                <Text style={S.addrEta}>⚡ Livraison estimée dans {restaurant.time}</Text>
+                <Text style={S.addrEta}>⚡ {tr('Livraison estimée dans {time}', { time: restaurant.time })}</Text>
               ) : null}
             </View>
           </View>
@@ -216,9 +219,9 @@ export default function RecapCommandeScreen({ navigation }) {
         {/* Payment method — reflète le choix fait à l'étape précédente */}
         <View style={S.card}>
           <View style={S.cardHeaderRow}>
-            <Text style={S.cardTitle}>Paiement</Text>
+            <Text style={S.cardTitle}>{tr('Paiement')}</Text>
             <TouchableOpacity onPress={() => navigation.navigate('SelectionPaiement')}>
-              <Text style={S.modifyLink}>Modifier</Text>
+              <Text style={S.modifyLink}>{tr('Modifier')}</Text>
             </TouchableOpacity>
           </View>
           <View style={S.paymentRow}>
@@ -239,7 +242,7 @@ export default function RecapCommandeScreen({ navigation }) {
           <View style={S.promoApplied}>
             <Text style={S.promoAppliedIcon}>🏷️</Text>
             <View style={S.promoAppliedText}>
-              <Text style={S.promoAppliedLabel}>Code {coupon.code} appliqué</Text>
+              <Text style={S.promoAppliedLabel}>{tr('Code {code} appliqué', { code: coupon.code })}</Text>
             </View>
             <Text style={S.promoAppliedSaving}>-{discount.toLocaleString()} FCFA</Text>
           </View>
@@ -247,12 +250,12 @@ export default function RecapCommandeScreen({ navigation }) {
 
         {/* Price breakdown */}
         <View style={S.priceCard}>
-          <Text style={S.cardTitle}>Détail du prix</Text>
+          <Text style={S.cardTitle}>{tr('Détail du prix')}</Text>
           {[
-            { label: 'Sous-total', value: `${subtotal.toLocaleString()} FCFA` },
-            { label: 'Frais de livraison', value: deliveryFee > 0 ? `${deliveryFee.toLocaleString()} FCFA` : 'Gratuite', color: deliveryFee > 0 ? undefined : C.darkGreen },
-            ...(coupon ? [{ label: `Réduction (${coupon.code})`, value: `-${discount.toLocaleString()} FCFA`, color: '#16A34A' }] : []),
-            { label: 'Service', value: 'Gratuit', color: C.darkGreen },
+            { label: tr('Sous-total'), value: `${subtotal.toLocaleString()} FCFA` },
+            { label: tr('Frais de livraison'), value: deliveryFee > 0 ? `${deliveryFee.toLocaleString()} FCFA` : tr('Gratuite'), color: deliveryFee > 0 ? undefined : C.darkGreen },
+            ...(coupon ? [{ label: tr('Réduction ({code})', { code: coupon.code }), value: `-${discount.toLocaleString()} FCFA`, color: '#16A34A' }] : []),
+            { label: tr('Service'), value: tr('Gratuit'), color: C.darkGreen },
           ].map((line, i) => (
             <View key={i} style={S.priceLine}>
               <Text style={S.priceLabel}>{line.label}</Text>
@@ -261,14 +264,17 @@ export default function RecapCommandeScreen({ navigation }) {
           ))}
           <View style={S.priceDivider} />
           <View style={S.priceLine}>
-            <Text style={S.priceTotalLabel}>Total à payer</Text>
+            <Text style={S.priceTotalLabel}>{tr('Total à payer')}</Text>
             <Text style={S.priceTotalValue}>{total.toLocaleString()} FCFA</Text>
           </View>
         </View>
 
         {/* Legal note */}
         <Text style={S.legalNote}>
-          En passant cette commande, vous acceptez nos <Text style={S.legalLink}>Conditions Générales</Text> et notre <Text style={S.legalLink}>Politique de remboursement</Text>.
+          {tr('En passant cette commande, vous acceptez nos ')}
+          <Text style={S.legalLink} onPress={() => navigation.navigate('CGU')}>{tr('Conditions Générales')}</Text>
+          {tr(' et notre ')}
+          <Text style={S.legalLink} onPress={() => navigation.navigate('CGU')}>{tr('Politique de remboursement')}</Text>.
         </Text>
       </ScrollView>
 
@@ -276,18 +282,15 @@ export default function RecapCommandeScreen({ navigation }) {
       <View style={[S.payBar, { paddingBottom: insets.bottom + 12 }]}>
         <View style={S.payBarTop}>
           <Text style={S.payBarLabel}>
-            {online ? `Total à payer via ${payment.label}` : 'À régler au livreur à la remise'}
+            {tr('Total à payer via {method}', { method: payment.label })}
           </Text>
           <Text style={S.payBarAmount}>{total.toLocaleString()} FCFA</Text>
         </View>
         <TouchableOpacity style={[S.payBtn, loading && S.payBtnLoading]} onPress={handlePay} disabled={loading}>
           <Text style={S.payBtnText}>
-            {/* Libellé honnête : en espèces ce bouton ne prélève rien. */}
             {loading
-              ? '⏳ Traitement en cours...'
-              : online
-                ? `💳 Payer ${total.toLocaleString()} FCFA`
-                : `Commander · ${total.toLocaleString()} FCFA`}
+              ? `⏳ ${tr('Traitement en cours...')}`
+              : `💳 ${tr('Payer {amount} FCFA', { amount: total.toLocaleString() })}`}
           </Text>
         </TouchableOpacity>
       </View>

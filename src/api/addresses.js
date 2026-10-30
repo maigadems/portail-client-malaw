@@ -1,4 +1,5 @@
 import { api } from './client';
+import { tr } from '../i18n/tr';
 
 /**
  * Adresses de livraison enregistrées.
@@ -11,12 +12,27 @@ import { api } from './client';
  * habituels, tout autre libellé est une adresse personnalisée.
  */
 
+// `id` est la valeur enregistrée en base (toujours en français) ; `label`,
+// en getter, est l'affichage dans la langue courante.
 export const ADDRESS_TYPES = [
-  { id: 'Maison', label: 'Maison', icon: '🏠' },
-  { id: 'Bureau', label: 'Bureau', icon: '🏢' },
-  { id: 'École', label: 'École', icon: '🎓' },
-  { id: 'custom', label: 'Autre', icon: '📍' },
+  { id: 'Maison', get label() { return tr('Maison'); }, icon: '🏠' },
+  { id: 'Bureau', get label() { return tr('Bureau'); }, icon: '🏢' },
+  { id: 'École', get label() { return tr('École'); }, icon: '🎓' },
+  { id: 'custom', get label() { return tr('Autre'); }, icon: '📍' },
 ];
+
+/**
+ * Libellé d'une adresse enregistrée, pour l'affichage : les types de base
+ * et les libellés posés par l'app (« Ma position », « Livraison
+ * ponctuelle ») sont traduits ; un nom choisi par le client reste tel quel.
+ */
+export function addressDisplayLabel(label) {
+  const base = ADDRESS_TYPES.find((t) => t.id === label && t.id !== 'custom');
+  if (base) return base.label;
+  if (label === CURRENT_POSITION_LABEL) return tr('Ma position');
+  if (label === 'Livraison ponctuelle') return tr('Livraison ponctuelle');
+  return label;
+}
 
 /** Icône d'une adresse d'après son label. */
 export function addressIcon(label) {

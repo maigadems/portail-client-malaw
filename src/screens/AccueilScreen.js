@@ -14,6 +14,7 @@ import { favoriteIds, toggleFavorite, hasSession } from '../api/favorites';
 import { reverseGeocode } from '../api/geo';
 import { askLocationPermission } from '../utils/askLocation';
 import { POSTICHES } from '../constants/postiches';
+import { useTr } from '../context/LanguageContext';
 
 const HERO_IMAGES = [
   require('../../assets/images/riz-rouge-au-poulet.webp'),
@@ -40,6 +41,7 @@ function prepMinutes(resto) {
 }
 
 export default function AccueilScreen({ navigation, onSearchPress }) {
+  const tr = useTr();
   const insets = useSafeAreaInsets();
   const C = useColors();
   const { t } = useLang();
@@ -78,7 +80,7 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
   const load = useCallback(async (askPermission = false) => {
     if (askPermission) {
       await askLocationPermission(
-        'Malaw affiche les restaurants les plus proches de vous et votre quartier de livraison.',
+        tr('Malaw affiche les restaurants les plus proches de vous et votre quartier de livraison.'),
       );
     }
     setLoading(true);
@@ -120,7 +122,7 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
     } catch (e) {
       // Message du serveur affiché tel quel : « Impossible de joindre le
       // serveur… » est plus actionnable qu'un écran muet.
-      setError(e?.message ?? 'Chargement impossible.');
+      setError(e?.message ?? tr('Chargement impossible.'));
     } finally {
       setLoading(false);
     }
@@ -143,8 +145,8 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
     if (!(await hasSession())) {
       Alert.alert(
         'Favoris',
-        'Connectez-vous pour enregistrer vos restaurants préférés.',
-        [{ text: 'Plus tard', style: 'cancel' }, { text: 'Se connecter', onPress: () => navigation.navigate('Connexion') }],
+        tr('Connectez-vous pour enregistrer vos restaurants préférés.'),
+        [{ text: tr('Plus tard'), style: 'cancel' }, { text: 'Se connecter', onPress: () => navigation.navigate('Connexion') }],
       );
       return;
     }
@@ -204,7 +206,7 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
           s'affiche pas, et y remédier. */}
       <TopBar
         showLocation
-        location={locationLabel ?? (locationDenied ? 'Activer ma position' : 'Dakar, Sénégal')}
+        location={locationLabel ?? (locationDenied ? tr('Activer ma position') : tr('Dakar, Sénégal'))}
         onLocationPress={locationDenied ? () => load(true) : undefined}
         onCartPress={() => navigation.navigate('Panier')}
       />
@@ -264,7 +266,7 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
           {loading && restaurants.length === 0 && (
             <View style={S.stateBox}>
               <ActivityIndicator color={C.darkGreen} />
-              <Text style={S.stateText}>Chargement des restaurants…</Text>
+              <Text style={S.stateText}>{tr('Chargement des restaurants…')}</Text>
             </View>
           )}
 
@@ -273,7 +275,7 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
               <Ionicons name="cloud-offline-outline" size={36} color={C.placeholder} />
               <Text style={S.stateText}>{error}</Text>
               <TouchableOpacity style={S.retryBtn} onPress={() => load(false)}>
-                <Text style={S.retryBtnText}>Réessayer</Text>
+                <Text style={S.retryBtnText}>{tr('Réessayer')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -281,12 +283,12 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
           {!loading && !error && restaurants.length === 0 && (
             <View style={S.stateBox}>
               <Ionicons name="restaurant-outline" size={36} color={C.placeholder} />
-              <Text style={S.stateText}>Aucun restaurant partenaire disponible pour le moment.</Text>
+              <Text style={S.stateText}>{tr('Aucun restaurant partenaire disponible pour le moment.')}</Text>
             </View>
           )}
 
           {!error && restaurants.length > 0 && visibleRestaurants.length === 0 && (
-            <Text style={S.emptyText}>Aucun restaurant ne correspond à vos filtres.</Text>
+            <Text style={S.emptyText}>{tr('Aucun restaurant ne correspond à vos filtres.')}</Text>
           )}
 
           {visibleRestaurants.map((resto) => (

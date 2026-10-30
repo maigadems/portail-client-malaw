@@ -10,6 +10,7 @@ import { orderDisplayStatus, isOrderTrackable } from '../api/tracking';
 import { imageSource, getRestaurant, toRestaurantCard, toMenuItemCard } from '../api/restaurants';
 import { useCart } from '../context/CartContext';
 import { Alert } from '../components/AppAlert';
+import { dateLocale } from '../i18n/tr';
 
 // Le serveur pagine par curseur. Tant que l'app ignorait `nextCursor`, tout
 // client ayant dépassé la première page voyait son historique amputé sans
@@ -177,7 +178,7 @@ export default function CommandesScreen({ navigation }) {
     const statusColor = (displayStatus === 'cancelled' || displayStatus === 'expired') ? '#DC2626' : null;
     const itemNames = (order.items ?? []).map((i) => i.name);
     const date = order.createdAt
-      ? new Date(order.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+      ? new Date(order.createdAt).toLocaleDateString(dateLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
       : '';
     const cover = imageSource(order.restaurant?.imageUrl);
     const busyReorder = reorderingId === order.id;

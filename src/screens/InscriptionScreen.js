@@ -9,8 +9,10 @@ import MalawLogo from '../components/MalawLogo';
 import { sendOtp, PIN_LENGTH } from '../api/auth';
 import { normalizeSenegalPhone } from '../utils/phone';
 import { pickAvatar } from '../utils/pickAvatar';
+import { useTr } from '../context/LanguageContext';
 
 export default function InscriptionScreen({ navigation }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const { t } = useLang();
@@ -121,7 +123,7 @@ export default function InscriptionScreen({ navigation }) {
 
           {/* Nom complet */}
           <View style={S.fieldGroup}>
-            <Text style={S.fieldLabel}>Nom complet</Text>
+            <Text style={S.fieldLabel}>{tr('Nom complet')}</Text>
             <View style={S.inputContainer}>
               <TextInput
                 style={S.input}

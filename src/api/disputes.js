@@ -1,4 +1,5 @@
 import { api } from './client';
+import { tr } from '../i18n/tr';
 
 /**
  * Litiges — réclamations ouvertes par le client sur une de ses commandes.
@@ -12,22 +13,23 @@ import { api } from './client';
  * Catégories exposées par le backend (enum DisputeCategory). L'ordre est
  * celui proposé à l'utilisateur, du motif le plus fréquent au plus rare.
  */
+// Libellés en getters : traduits à la lecture, donc dans la langue courante.
 export const DISPUTE_CATEGORIES = [
-  { value: 'ORDER_NOT_RECEIVED', icon: '📦', label: 'Commande jamais reçue' },
-  { value: 'ORDER_INCOMPLETE', icon: '🍽️', label: 'Commande incomplète' },
-  { value: 'ORDER_LATE', icon: 'time-outline', label: 'Livraison très en retard' },
-  { value: 'FOOD_QUALITY', icon: '👨‍🍳', label: 'Qualité de la nourriture' },
-  { value: 'COURIER_BEHAVIOR', icon: '🛵', label: 'Comportement du livreur' },
-  { value: 'PAYMENT_ISSUE', icon: '💳', label: 'Problème de paiement' },
-  { value: 'OTHER', icon: '💬', label: 'Autre' },
+  { value: 'ORDER_NOT_RECEIVED', icon: '📦', get label() { return tr('Commande jamais reçue'); } },
+  { value: 'ORDER_INCOMPLETE', icon: '🍽️', get label() { return tr('Commande incomplète'); } },
+  { value: 'ORDER_LATE', icon: 'time-outline', get label() { return tr('Livraison très en retard'); } },
+  { value: 'FOOD_QUALITY', icon: '👨‍🍳', get label() { return tr('Qualité de la nourriture'); } },
+  { value: 'COURIER_BEHAVIOR', icon: '🛵', get label() { return tr('Comportement du livreur'); } },
+  { value: 'PAYMENT_ISSUE', icon: '💳', get label() { return tr('Problème de paiement'); } },
+  { value: 'OTHER', icon: '💬', get label() { return tr('Autre'); } },
 ];
 
 /** Libellés d'affichage des statuts renvoyés par le backend. */
 export const DISPUTE_STATUS_LABELS = {
-  OPEN: 'En attente de traitement',
-  ASSIGNED: 'Pris en charge par un agent',
-  RESOLVED: 'Résolu',
-  REJECTED: 'Rejeté',
+  get OPEN() { return tr('En attente de traitement'); },
+  get ASSIGNED() { return tr('Pris en charge par un agent'); },
+  get RESOLVED() { return tr('Résolu'); },
+  get REJECTED() { return tr('Rejeté'); },
 };
 
 /**

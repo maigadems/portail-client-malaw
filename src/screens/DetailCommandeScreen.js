@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Fonts } from '../constants/theme';
+import { addressDisplayLabel } from '../api/addresses';
 import { useColors } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
 import { useLang } from '../context/LanguageContext';
@@ -10,6 +11,7 @@ import { getOrder, getOrderHistory } from '../api/orders';
 import { imageSource } from '../api/restaurants';
 import { orderDisplayStatus, isOrderTrackable, needsOnlinePayment } from '../api/tracking';
 import { paymentLabelFor } from '../constants/payments';
+import { dateLocale } from '../i18n/tr';
 
 /**
  * Fiche d'une commande passée.
@@ -26,14 +28,14 @@ function paymentLabel(apiValue) {
 
 function formatDate(value) {
   if (!value) return null;
-  return new Date(value).toLocaleDateString('fr-FR', {
+  return new Date(value).toLocaleDateString(dateLocale(), {
     day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
 
 function formatTime(value) {
   if (!value) return '';
-  return new Date(value).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 export default function DetailCommandeScreen({ navigation, route }) {
@@ -203,7 +205,7 @@ export default function DetailCommandeScreen({ navigation, route }) {
         {address && (
           <View style={S.card}>
             <Text style={S.sectionTitle}>{o.deliveryAddress}</Text>
-            {!!address.label && <Text style={S.itemName}>{address.label}</Text>}
+            {!!address.label && <Text style={S.itemName}>{addressDisplayLabel(address.label)}</Text>}
             {!!address.line && <Text style={S.muted}>{address.line}</Text>}
             {!!address.city && <Text style={S.muted}>{address.city}</Text>}
           </View>

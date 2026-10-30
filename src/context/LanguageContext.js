@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { translations } from '../constants/translations';
 import { setErrorLanguage } from '../api/errors';
+import { setTrLanguage, tr } from '../i18n/tr';
 
 const STORAGE_KEY = '@malaw_language';
 
@@ -20,9 +21,12 @@ export function LanguageProvider({ children }) {
     });
   }, []);
 
-  // Les messages d'erreur naissent dans la couche réseau, hors de React :
-  // on lui transmet la langue courante.
-  useEffect(() => { setErrorLanguage(lang); }, [lang]);
+  // Les messages d'erreur naissent dans la couche réseau, et `tr()` est aussi
+  // appelé hors de React (api/restaurants.js…) : on leur transmet la langue
+  // courante. Pendant le rendu, et non dans un effet, pour que les enfants
+  // qui se redessinent lisent déjà la nouvelle langue.
+  setErrorLanguage(lang);
+  setTrLanguage(lang);
 
   const setLang = (newLang) => {
     setLangState(newLang);
@@ -38,4 +42,14 @@ export function LanguageProvider({ children }) {
 
 export function useLang() {
   return useContext(LanguageContext);
+}
+
+/**
+ * `const tr = useTr();` puis `tr('Texte français')` — voir i18n/tr.js.
+ * Lire le contexte abonne le composant à la langue : il se redessine quand
+ * l'utilisateur en change.
+ */
+export function useTr() {
+  useContext(LanguageContext);
+  return tr;
 }

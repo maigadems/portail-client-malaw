@@ -15,6 +15,7 @@ import {
   searchAddress,
 } from '../api/geo';
 import { askLocationPermission } from '../utils/askLocation';
+import { useTr } from '../context/LanguageContext';
 
 /** Délai avant recherche : Mapbox facture à la requête. */
 const SEARCH_DEBOUNCE_MS = 400;
@@ -35,6 +36,7 @@ const DEFAULT_DELTA = 0.006;
  * passe au choix du type d'enregistrement.
  */
 export default function ChoixPositionScreen({ navigation, route }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -126,7 +128,7 @@ export default function ChoixPositionScreen({ navigation, route }) {
     setLocating(true);
     try {
       const granted = await askLocationPermission(
-        'Malaw centre la carte sur votre position pour vous éviter de la chercher.',
+        tr('Malaw centre la carte sur votre position pour vous éviter de la chercher.'),
       );
       if (!granted) return;
       const pos = await getCurrentPosition();
@@ -182,15 +184,15 @@ export default function ChoixPositionScreen({ navigation, route }) {
       try {
         const found = await searchAddress(query.trim(), point ?? undefined);
         setResults(found);
-        setSearchError(found.length === 0 ? 'Aucun lieu trouvé pour cette recherche.' : null);
+        setSearchError(found.length === 0 ? tr('Aucun lieu trouvé pour cette recherche.') : null);
       } catch (e) {
         setResults([]);
         // Message utile plutôt qu'une liste vide muette : l'utilisateur doit
         // pouvoir distinguer « rien trouvé » de « ça n'a pas marché ».
         setSearchError(
           e?.status === 401
-            ? 'Session expirée — reconnectez-vous pour rechercher une adresse.'
-            : "La recherche d'adresse est momentanément indisponible.",
+            ? tr('Session expirée — reconnectez-vous pour rechercher une adresse.')
+            : tr('La recherche d\'adresse est momentanément indisponible.'),
         );
         // eslint-disable-next-line no-console
         if (__DEV__) console.warn('[carte] recherche en échec :', e?.status ?? '', e?.message ?? e);
@@ -280,9 +282,9 @@ export default function ChoixPositionScreen({ navigation, route }) {
 
       {/* Barre de recherche flottante */}
       <View style={[S.topBar, { paddingTop: insets.top + 8 }]}>
-        <Text style={S.screenTitle}>Choisir l'adresse</Text>
+        <Text style={S.screenTitle}>{tr('Choisir l\'adresse')}</Text>
         <View style={S.searchCard}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.goBack()}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} style={S.backBtn} onPress={() => navigation.goBack()}>
             <Text style={S.backIcon}>←</Text>
           </TouchableOpacity>
           {/* Toujours affichée : la masquer sur la foi d'un appel de
@@ -290,7 +292,7 @@ export default function ChoixPositionScreen({ navigation, route }) {
               dire pourquoi. */}
           <TextInput
             style={S.searchInput}
-            placeholder="Rechercher une adresse…"
+            placeholder={tr('Rechercher une adresse…')}
             placeholderTextColor={C.placeholder}
             value={query}
             onChangeText={setQuery}
@@ -336,15 +338,15 @@ export default function ChoixPositionScreen({ navigation, route }) {
       {/* Panneau bas : adresse résolue + Suivant */}
       <View style={[S.bottomSheet, { paddingBottom: insets.bottom + 16 }]}>
         <View style={S.handle} />
-        <Text style={S.sheetLabel}>Position de livraison</Text>
+        <Text style={S.sheetLabel}>{tr('Position de livraison')}</Text>
         <View style={S.addressRow}>
           <Text style={S.addressPin}>📍</Text>
           <View style={{ flex: 1 }}>
             {resolving ? (
-              <Text style={S.addressPending}>Recherche de l'adresse…</Text>
+              <Text style={S.addressPending}>{tr('Recherche de l\'adresse…')}</Text>
             ) : (
               <Text style={S.addressLine} numberOfLines={2}>
-                {line || 'Déplacez la carte pour positionner le repère'}
+                {line || tr('Déplacez la carte pour positionner le repère')}
               </Text>
             )}
             {point && (
@@ -360,7 +362,7 @@ export default function ChoixPositionScreen({ navigation, route }) {
           onPress={goNext}
           disabled={!point}
         >
-          <Text style={S.nextBtnText}>Suivant</Text>
+          <Text style={S.nextBtnText}>{tr('Suivant')}</Text>
           <Text style={S.nextBtnArrow}>→</Text>
         </TouchableOpacity>
       </View>

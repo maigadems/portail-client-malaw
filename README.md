@@ -65,6 +65,19 @@ eas build --profile preview --platform android
 
 À chaque publication, incrémenter `android.versionCode` et `ios.buildNumber` dans `app.config.js`.
 
+## Traduction (français / anglais)
+
+L'app est entièrement disponible en anglais (Paramètres → Langue). Deux mécanismes coexistent :
+
+- **`tr('Texte français')`** (`src/i18n/`) : le texte français sert de clé, l'anglais est dans `src/i18n/en.js`. C'est la façon la plus simple d'ajouter un texte. Dans un composant : `const tr = useTr();`. Hors React (`api/`, `utils/`) : `import { tr } from '../i18n/tr'`. Variables : `tr('Payer {amount} FCFA', { amount })`.
+- **`t.section.cle`** (`src/constants/translations.js`) : les clés historiques, ainsi que les messages d'erreur traduits par code.
+
+`npm test` échoue si un `tr('…')` n'a pas sa traduction anglaise ; le message liste les lignes à copier dans `en.js`. Règles à respecter :
+
+- ne jamais passer par `tr` une **donnée** comparée ou enregistrée : nom de route, catégorie de plat, libellé d'adresse stocké en base ;
+- une constante de module qui contient du texte doit être une fonction ou un getter, pour suivre la langue courante ;
+- les dates passent par `dateLocale()`.
+
 ## Organisation
 
 ```

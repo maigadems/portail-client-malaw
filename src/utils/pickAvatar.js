@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
+import { tr } from '../i18n/tr';
 
 /**
  * Ouvre la galerie, laisse recadrer en carré, redimensionne en 256×256 JPEG
@@ -9,7 +10,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 export async function pickAvatar() {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
-    throw new Error("Autorisez l'accès à vos photos pour choisir une photo de profil.");
+    throw new Error(tr('Autorisez l\'accès à vos photos pour choisir une photo de profil.'));
   }
 
   const picked = await ImagePicker.launchImageLibraryAsync({

@@ -11,10 +11,12 @@ import { useCart } from '../context/CartContext';
 import { Alert } from '../components/AppAlert';
 import { getRestaurant, toRestaurantCard, toMenuItemCard } from '../api/restaurants';
 import { platShareLink, goBackOrHome } from '../utils/shareLink';
+import { useTr } from '../context/LanguageContext';
 
 const { height } = Dimensions.get('window');
 
 export default function DetailPlatScreen({ navigation, route }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const { t } = useLang();
@@ -148,7 +150,7 @@ export default function DetailPlatScreen({ navigation, route }) {
             color={C.placeholder}
           />
           <Text style={S.linkStateText}>
-            {linkError || !linkIds ? "Ce plat n'est plus disponible." : 'Chargement du plat…'}
+            {linkError || !linkIds ? tr('Ce plat n\'est plus disponible.') : tr('Chargement du plat…')}
           </Text>
         </View>
       </View>
@@ -199,13 +201,13 @@ export default function DetailPlatScreen({ navigation, route }) {
 
         {/* Special note */}
         <View style={S.section}>
-          <Text style={S.sectionTitle}>Note pour le restaurant</Text>
+          <Text style={S.sectionTitle}>{tr('Note pour le restaurant')}</Text>
           <View style={S.noteInputContainer}>
             <TextInput
               style={S.noteInput}
               value={note}
               onChangeText={setNote}
-              placeholder="Ex: Sans piment, grande portion, sauce à part, allergie aux noix..."
+              placeholder={tr('Ex: Sans piment, grande portion, sauce à part, allergie aux noix...')}
               placeholderTextColor={C.placeholder}
               multiline
             />
@@ -215,7 +217,7 @@ export default function DetailPlatScreen({ navigation, route }) {
         {/* Desserts du même restaurant */}
         {desserts.length > 0 && (
           <View style={S.section}>
-            <Text style={S.sectionTitle}>Desserts</Text>
+            <Text style={S.sectionTitle}>{tr('Desserts')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
               {desserts.map((d) => (
                 <TouchableOpacity
@@ -254,7 +256,7 @@ export default function DetailPlatScreen({ navigation, route }) {
 
         <Animated.View style={{ flex: 1, transform: [{ scale: addScale }] }}>
           <TouchableOpacity style={[S.addBtn, added && S.addBtnSuccess]} onPress={handleAdd}>
-            <Text style={S.addBtnText}>{added ? '✓ Ajouté !' : 'Ajouter au panier'}</Text>
+            <Text style={S.addBtnText}>{added ? '✓ Ajouté !' : tr('Ajouter au panier')}</Text>
           </TouchableOpacity>
         </Animated.View>
       </View>

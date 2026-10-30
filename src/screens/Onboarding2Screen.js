@@ -5,8 +5,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import MalawLogo from '../components/MalawLogo';
+import { useTr } from '../context/LanguageContext';
 
 export default function Onboarding2Screen({ navigation }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -32,7 +34,7 @@ export default function Onboarding2Screen({ navigation }) {
           <Image source={require('../../assets/images/onboarding 2.jpg')} style={S.heroImage} resizeMode="cover" />
           {/* Badge en haut à droite, dans la carte */}
           <View style={S.glassBadge}>
-            <Text style={S.glassBadgeText}>⚡ Rapide</Text>
+            <Text style={S.glassBadgeText}>{tr('⚡ Rapide')}</Text>
           </View>
           {/* Délai moyen — dans la carte, en bas */}
           <View style={S.timeBadge}>
@@ -40,7 +42,7 @@ export default function Onboarding2Screen({ navigation }) {
               <Ionicons name="time-outline" size={16} color={C.white} />
             </View>
             <View>
-              <Text style={S.timeLabel}>Délai moyen</Text>
+              <Text style={S.timeLabel}>{tr('Délai moyen')}</Text>
               <Text style={S.timeValue}>25 min</Text>
             </View>
           </View>
@@ -49,8 +51,8 @@ export default function Onboarding2Screen({ navigation }) {
 
       {/* Text */}
       <View style={S.textBlock}>
-        <Text style={S.heading}>Livraison Rapide</Text>
-        <Text style={S.subtext}>Vos plats préférés, chauds et prêts en un temps record</Text>
+        <Text style={S.heading}>{tr('Livraison Rapide')}</Text>
+        <Text style={S.subtext}>{tr('Vos plats préférés, chauds et prêts en un temps record')}</Text>
       </View>
 
       {/* Footer */}
@@ -62,12 +64,12 @@ export default function Onboarding2Screen({ navigation }) {
         </View>
 
         <TouchableOpacity style={S.nextBtn} onPress={() => navigation.navigate('Onboarding3')}>
-          <Text style={S.nextBtnText}>Suivant</Text>
+          <Text style={S.nextBtnText}>{tr('Suivant')}</Text>
           <Text style={S.nextBtnArrow}>→</Text>
         </TouchableOpacity>
 
         <TouchableOpacity onPress={() => navigation.navigate('Connexion')}>
-          <Text style={S.skipText}>Passer l'étape</Text>
+          <Text style={S.skipText}>{tr('Passer l\'étape')}</Text>
         </TouchableOpacity>
       </View>
     </View>

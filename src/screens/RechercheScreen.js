@@ -14,6 +14,7 @@ import {
   toRestaurantCard,
   neighborhoodOf,
 } from '../api/restaurants';
+import { useTr } from '../context/LanguageContext';
 
 const RECENT_SEARCHES_KEY = 'malaw_recent_searches';
 const MAX_RECENT_SEARCHES = 3;
@@ -34,6 +35,7 @@ const MENU_FETCH_LIMIT = 12;
 const CATEGORIES = ['Plats', 'Fast-food', 'Grillades', 'Entrées', 'Desserts', 'Boissons'];
 
 export default function RechercheScreen({ navigation, initialQuery = '', initialCategory = null }) {
+  const tr = useTr();
   const C = useColors();
   const { t } = useLang();
   const r = t.search;
@@ -143,7 +145,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
           });
         });
       })
-      .catch((e) => { if (active) setErrorRestaurants(e?.message ?? 'Recherche impossible.'); })
+      .catch((e) => { if (active) setErrorRestaurants(e?.message ?? tr('Recherche impossible.')); })
       .finally(() => { if (active) setLoadingRestaurants(false); });
     return () => { active = false; };
   }, [debouncedQuery, activeCuisine, openOnly, reloadKey]);
@@ -170,7 +172,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
         if (!active) return;
         setPlats(dishes);
       } catch (e) {
-        if (active) setErrorPlats(e?.message ?? 'Chargement des plats impossible.');
+        if (active) setErrorPlats(e?.message ?? tr('Chargement des plats impossible.'));
       } finally {
         if (active) setLoadingPlats(false);
       }
@@ -245,11 +247,11 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
               onPress={() => setOpenOnly((v) => !v)}
             >
               <Ionicons name="time-outline" size={13} color={openOnly ? '#FFFFFF' : C.charcoal} />
-              <Text style={[S.filterChipText, openOnly && S.filterChipTextActive]}>Ouverts</Text>
+              <Text style={[S.filterChipText, openOnly && S.filterChipTextActive]}>{tr('Ouverts')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={S.filterChip} onPress={() => navigation.navigate('Favoris')}>
               <Ionicons name="heart-outline" size={13} color={C.charcoal} />
-              <Text style={S.filterChipText}>Favoris</Text>
+              <Text style={S.filterChipText}>{tr('Favoris')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -344,7 +346,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
               {loadingPlats && plats.length === 0 && (
                 <View style={S.stateBox}>
                   <ActivityIndicator color={C.darkGreen} />
-                  <Text style={S.stateText}>Chargement des plats…</Text>
+                  <Text style={S.stateText}>{tr('Chargement des plats…')}</Text>
                 </View>
               )}
               {!loadingPlats && errorPlats && (
@@ -352,7 +354,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
                   <Ionicons name="cloud-offline-outline" size={34} color={C.placeholder} />
                   <Text style={S.stateText}>{errorPlats}</Text>
                   <TouchableOpacity style={S.retryBtn} onPress={relancer}>
-                    <Text style={S.retryBtnText}>Réessayer</Text>
+                    <Text style={S.retryBtnText}>{tr('Réessayer')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -402,7 +404,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
               {loadingRestaurants && restaurants.length === 0 && (
                 <View style={S.stateBox}>
                   <ActivityIndicator color={C.darkGreen} />
-                  <Text style={S.stateText}>Recherche en cours…</Text>
+                  <Text style={S.stateText}>{tr('Recherche en cours…')}</Text>
                 </View>
               )}
               {!loadingRestaurants && errorRestaurants && (
@@ -410,7 +412,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
                   <Ionicons name="cloud-offline-outline" size={34} color={C.placeholder} />
                   <Text style={S.stateText}>{errorRestaurants}</Text>
                   <TouchableOpacity style={S.retryBtn} onPress={relancer}>
-                    <Text style={S.retryBtnText}>Réessayer</Text>
+                    <Text style={S.retryBtnText}>{tr('Réessayer')}</Text>
                   </TouchableOpacity>
                 </View>
               )}

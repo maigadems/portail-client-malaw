@@ -19,6 +19,7 @@ import {
 } from '../api/restaurants';
 import { isFavorite, toggleFavorite, hasSession } from '../api/favorites';
 import { restaurantShareLink, goBackOrHome } from '../utils/shareLink';
+import { useTr } from '../context/LanguageContext';
 
 const { width } = Dimensions.get('window');
 const HEADER_HEIGHT = 280;
@@ -34,6 +35,7 @@ const TAGS = ['Tout', 'Plats', 'Fast-food', 'Grillades', 'Entrées', 'Desserts',
 const PROMO_CODE = 'MALAW15';
 
 export default function DetailRestaurantScreen({ navigation, route }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const { t } = useLang();
@@ -59,7 +61,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   // État d'ouverture réel : horaires de l'établissement s'ils existent, sinon
   // son drapeau isOpen. Null tant que la requête n'a pas répondu.
   const opening = describeOpening(hours) ?? (
-    info.raw?.isOpen != null ? { open: info.raw.isOpen, text: info.raw.isOpen ? 'Ouvert' : 'Fermé' } : null
+    info.raw?.isOpen != null ? { open: info.raw.isOpen, text: info.raw.isOpen ? 'Ouvert' : tr('Fermé') } : null
   );
 
   // Restaurant transmis à l'écran d'un plat : `opening` est plus fiable que
@@ -92,7 +94,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
         if (fromLink) setLinkError(true);
         // Le menu est le cœur de l'écran : sans lui on le dit, plutôt que
         // d'afficher les plats d'un autre restaurant.
-        setMenuError(e?.message ?? 'Menu indisponible.');
+        setMenuError(e?.message ?? tr('Menu indisponible.'));
       })
       .finally(() => { if (active) setMenuLoading(false); });
 
@@ -127,8 +129,8 @@ export default function DetailRestaurantScreen({ navigation, route }) {
     if (!(await hasSession())) {
       Alert.alert(
         'Favoris',
-        'Connectez-vous pour enregistrer vos restaurants préférés.',
-        [{ text: 'Plus tard', style: 'cancel' }, { text: 'Se connecter', onPress: () => navigation.navigate('Connexion') }],
+        tr('Connectez-vous pour enregistrer vos restaurants préférés.'),
+        [{ text: tr('Plus tard'), style: 'cancel' }, { text: 'Se connecter', onPress: () => navigation.navigate('Connexion') }],
       );
       return;
     }
@@ -202,7 +204,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
         <View style={S.linkStateBody}>
           <Ionicons name={linkError ? 'alert-circle-outline' : 'hourglass-outline'} size={40} color={C.placeholder} />
           <Text style={S.linkStateText}>
-            {linkError ? "Ce restaurant n'est plus disponible." : 'Chargement du restaurant…'}
+            {linkError ? tr('Ce restaurant n\'est plus disponible.') : tr('Chargement du restaurant…')}
           </Text>
         </View>
       </View>
@@ -247,7 +249,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
               <TouchableOpacity style={S.heroActionBtn} onPress={() => setLiked(!liked)}>
                 <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? '#EF4444' : C.charcoal} />
               </TouchableOpacity>
-              <TouchableOpacity style={S.heroActionBtn} onPress={() => Share.share({ message: `Découvrez ${info.name} sur Malaw : ${restaurantShareLink(info.id)}` })}>
+              <TouchableOpacity style={S.heroActionBtn} onPress={() => Share.share({ message: tr('Découvrez {name} sur Malaw : {link}', { name: info.name, link: restaurantShareLink(info.id) }) })}>
                 <Ionicons name="share-outline" size={18} color={C.charcoal} />
               </TouchableOpacity>
             </View>
@@ -293,14 +295,14 @@ export default function DetailRestaurantScreen({ navigation, route }) {
               depuis sa plateforme. Masquée s'il n'en a pas encore saisi. */}
           {hours?.items?.length > 0 && (
             <View style={S.hoursCard}>
-              <Text style={S.hoursTitle}>Horaires d'ouverture</Text>
+              <Text style={S.hoursTitle}>{tr('Horaires d\'ouverture')}</Text>
               {weeklyHours(hours).map((d) => {
                 const isToday = d.dayOfWeek === new Date().getUTCDay();
                 return (
                   <View key={d.dayOfWeek} style={[S.hoursRow, isToday && S.hoursRowToday]}>
                     <Text style={[S.hoursDay, isToday && S.hoursDayToday]}>{d.label}</Text>
                     <Text style={[S.hoursValue, d.closed && S.hoursClosed]}>
-                      {d.closed ? 'Fermé' : d.ranges.join(' · ')}
+                      {d.closed ? tr('Fermé') : d.ranges.join(' · ')}
                     </Text>
                   </View>
                 );
@@ -327,11 +329,11 @@ export default function DetailRestaurantScreen({ navigation, route }) {
         <View style={S.promoBanner}>
           <Ionicons name="pricetag-outline" size={22} color={C.darkGreen} />
           <View style={S.promoBannerText}>
-            <Text style={S.promoBannerTitle}>-15% sur votre 1ère commande</Text>
-            <Text style={S.promoBannerSub}>Code : MALAW15 · Expire dans 2j</Text>
+            <Text style={S.promoBannerTitle}>{tr('-15% sur votre 1ère commande')}</Text>
+            <Text style={S.promoBannerSub}>{tr('Code : MALAW15 · Expire dans 2j')}</Text>
           </View>
-          <TouchableOpacity style={S.promoBannerBtn} onPress={() => Alert.alert('Code promo', 'Le code MALAW15 sera appliqué automatiquement à votre prochaine commande.', [{ text: 'Super !' }])}>
-            <Text style={S.promoBannerBtnText}>Utiliser</Text>
+          <TouchableOpacity style={S.promoBannerBtn} onPress={() => Alert.alert(tr('Code promo'), tr('Le code MALAW15 sera appliqué automatiquement à votre prochaine commande.'), [{ text: tr('Super !') }])}>
+            <Text style={S.promoBannerBtnText}>{tr('Utiliser')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -349,7 +351,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           <View style={S.section}>
             <View style={S.sectionTitleRow}>
               <Ionicons name="star-outline" size={17} color={C.darkGreen} />
-              <Text style={S.sectionTitle}>Incontournables</Text>
+              <Text style={S.sectionTitle}>{tr('Incontournables')}</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
               {menuItems.filter(i => i.popular).map(item => (
@@ -382,7 +384,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
               <View style={S.menuItemInfo}>
                 <View style={S.menuItemTop}>
                   <Text style={S.menuItemName}>{item.name}</Text>
-                  {item.popular && <View style={S.popularBadge}><Text style={S.popularBadgeText}>Top</Text></View>}
+                  {item.popular && <View style={S.popularBadge}><Text style={S.popularBadgeText}>{tr('Top')}</Text></View>}
                 </View>
                 <Text style={S.menuItemDesc} numberOfLines={2}>{item.desc}</Text>
                 <View style={S.menuItemFooter}>
@@ -419,7 +421,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
         <View style={[S.cartBar, { paddingBottom: insets.bottom + 12 }]}>
           <TouchableOpacity style={S.cartBtn} onPress={() => navigation.navigate('Panier')}>
             <View style={S.cartBadge}><Text style={S.cartBadgeText}>{totalCartItems}</Text></View>
-            <Text style={S.cartBtnText}>Voir le panier</Text>
+            <Text style={S.cartBtnText}>{tr('Voir le panier')}</Text>
             <Text style={S.cartBtnPrice}>{totalCartPrice.toLocaleString()} FCFA</Text>
           </TouchableOpacity>
         </View>

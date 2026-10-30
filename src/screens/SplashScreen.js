@@ -5,8 +5,10 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import MalawLogo from '../components/MalawLogo';
 import { getStoredUser } from '../api/client';
+import { useTr } from '../context/LanguageContext';
 
 export default function SplashScreen({ navigation }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -57,7 +59,7 @@ export default function SplashScreen({ navigation }) {
 
       {/* Footer */}
       <Animated.View style={[S.footer, { opacity: textOpacity, paddingBottom: insets.bottom + 24 }]}>
-        <Text style={S.tagline}>la gastronomie Dakaroise plus proche de vous</Text>
+        <Text style={S.tagline}>{tr('la gastronomie Dakaroise plus proche de vous')}</Text>
       </Animated.View>
     </View>
   );

@@ -18,6 +18,7 @@ import { useCart } from '../context/CartContext';
 import { useLang } from '../context/LanguageContext';
 import { getOrder, getPaymentUrl, simulatePayment } from '../api/orders';
 import { Alert } from '../components/AppAlert';
+import { dateLocale } from '../i18n/tr';
 
 /**
  * Règlement Wave / Orange Money chez le prestataire, puis vérification du
@@ -80,7 +81,7 @@ export default function PaiementScreen({ navigation, route }) {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [amount, orderId]);
-  const amountLabel = amount != null ? amount.toLocaleString('fr-FR') : '—';
+  const amountLabel = amount != null ? amount.toLocaleString(dateLocale()) : '—';
 
   // Le sondage continue dans son propre minuteur : sans ce drapeau il
   // écrirait dans un écran déjà quitté.

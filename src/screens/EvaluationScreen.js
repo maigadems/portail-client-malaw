@@ -8,19 +8,26 @@ import { getOrder } from '../api/orders';
 import { imageSource } from '../api/restaurants';
 import { submitReview, describeVehicle, vehicleIcon } from '../api/reviews';
 import { Alert } from '../components/AppAlert';
+import { useTr } from '../context/LanguageContext';
+import { dateLocale } from '../i18n/tr';
 
-const RESTAURANT_LABELS = ['', 'Décevant', 'Passable', 'Bon', 'Très bon', 'Excellent !'];
-const COURIER_LABELS = ['', 'Problématique', 'Peut mieux faire', 'Correct', 'Sympa', 'Excellent coursier !'];
+// Fonctions et non constantes : le libellé doit suivre la langue courante,
+// pas celle du chargement du module.
+const restaurantLabels = (tr) => ['', tr('Décevant'), tr('Passable'), tr('Bon'), tr('Très bon'), tr('Excellent !')];
+const courierLabels = (tr) => ['', tr('Problématique'), tr('Peut mieux faire'), tr('Correct'), tr('Sympa'), tr('Excellent coursier !')];
 
-const StarRow = ({ value, onChange, size = 40, disabled }) => (
-  <View style={{ flexDirection: 'row', gap: 8 }}>
-    {[1, 2, 3, 4, 5].map((n) => (
-      <TouchableOpacity key={n} onPress={() => onChange(n)} disabled={disabled} accessibilityLabel={`${n} étoiles`}>
-        <Text style={{ fontSize: size, opacity: n <= value ? 1 : 0.25 }}>⭐</Text>
-      </TouchableOpacity>
-    ))}
-  </View>
-);
+const StarRow = ({ value, onChange, size = 40, disabled }) => {
+  const tr = useTr();
+  return (
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <TouchableOpacity key={n} onPress={() => onChange(n)} disabled={disabled} accessibilityLabel={tr('{n} étoiles', { n })}>
+          <Text style={{ fontSize: size, opacity: n <= value ? 1 : 0.25 }}>⭐</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+};
 
 /**
  * Évaluation d'une commande livrée : note du restaurant (obligatoire) et
@@ -29,6 +36,7 @@ const StarRow = ({ value, onChange, size = 40, disabled }) => (
  * de l'app livreur.
  */
 export default function EvaluationScreen({ navigation, route }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -50,7 +58,7 @@ export default function EvaluationScreen({ navigation, route }) {
 
   const load = async () => {
     if (!orderId) {
-      setLoadError('Aucune commande à évaluer.');
+      setLoadError(tr('Aucune commande à évaluer.'));
       setLoading(false);
       return;
     }
@@ -60,7 +68,7 @@ export default function EvaluationScreen({ navigation, route }) {
       const fresh = await getOrder(orderId);
       setOrder(fresh);
     } catch (e) {
-      setLoadError(e?.message ?? 'Impossible de charger la commande.');
+      setLoadError(e?.message ?? tr('Impossible de charger la commande.'));
     } finally {
       setLoading(false);
     }
@@ -94,11 +102,11 @@ export default function EvaluationScreen({ navigation, route }) {
       if (e?.status === 409) {
         // Déjà évaluée : ce n'est pas une erreur pour le client, on le dit
         // simplement et on le ramène à ses commandes.
-        Alert.alert('Déjà évaluée', 'Vous avez déjà donné votre avis sur cette commande. Merci !', [
+        Alert.alert(tr('Déjà évaluée'), tr('Vous avez déjà donné votre avis sur cette commande. Merci !'), [
           { text: 'OK', onPress: goHome },
         ]);
       } else {
-        Alert.alert('Envoi impossible', e?.message ?? 'Une erreur est survenue.');
+        Alert.alert(tr('Envoi impossible'), e?.message ?? tr('Une erreur est survenue.'));
       }
     } finally {
       setSending(false);
@@ -109,14 +117,14 @@ export default function EvaluationScreen({ navigation, route }) {
     return (
       <View style={[S.container, { paddingTop: insets.top, justifyContent: 'center', alignItems: 'center', gap: 20, paddingHorizontal: 24 }]}>
         <View style={S.submittedCircle}><Text style={{ fontSize: 56 }}>🙏</Text></View>
-        <Text style={S.submittedTitle}>Merci pour votre avis !</Text>
+        <Text style={S.submittedTitle}>{tr('Merci pour votre avis !')}</Text>
         <Text style={S.submittedSub}>
           {courier
-            ? `Votre note a été transmise à ${courier.name ?? 'votre coursier'} et au restaurant.`
-            : 'Votre note a été transmise au restaurant.'}
+            ? tr('Votre note a été transmise à {name} et au restaurant.', { name: courier.name ?? tr('votre coursier') })
+            : tr('Votre note a été transmise au restaurant.')}
         </Text>
         <TouchableOpacity style={S.primaryBtn} onPress={goHome}>
-          <Text style={S.primaryBtnText}>Retour aux commandes</Text>
+          <Text style={S.primaryBtnText}>{tr('Retour aux commandes')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -129,26 +137,26 @@ export default function EvaluationScreen({ navigation, route }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
-        <Text style={S.headerTitle}>Évaluer la commande</Text>
+        <Text style={S.headerTitle}>{tr('Évaluer la commande')}</Text>
         <TouchableOpacity onPress={goHome}>
-          <Text style={S.skipText}>Passer</Text>
+          <Text style={S.skipText}>{tr('Passer')}</Text>
         </TouchableOpacity>
       </View>
 
       {loading ? (
         <View style={S.centered}>
           <ActivityIndicator color={C.darkGreen} />
-          <Text style={S.centeredText}>Chargement de la commande…</Text>
+          <Text style={S.centeredText}>{tr('Chargement de la commande…')}</Text>
         </View>
       ) : loadError ? (
         <View style={S.centered}>
           <Text style={S.centeredText}>{loadError}</Text>
           {orderId ? (
             <TouchableOpacity style={S.retryBtn} onPress={load}>
-              <Text style={S.retryBtnText}>Réessayer</Text>
+              <Text style={S.retryBtnText}>{tr('Réessayer')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -167,8 +175,13 @@ export default function EvaluationScreen({ navigation, route }) {
                 <Text style={S.orderRecapName}>{order?.restaurant?.name ?? 'Restaurant'}</Text>
                 <Text style={S.orderRecapMeta}>
                   {[
-                    shortId ? `Commande ${shortId}` : null,
-                    deliveredAt ? `Livrée le ${deliveredAt.toLocaleDateString('fr-FR')} à ${deliveredAt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : null,
+                    shortId ? tr('Commande {id}', { id: shortId }) : null,
+                    deliveredAt
+                      ? tr('Livrée le {date} à {time}', {
+                          date: deliveredAt.toLocaleDateString(dateLocale()),
+                          time: deliveredAt.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }),
+                        })
+                      : null,
                   ].filter(Boolean).join(' · ')}
                 </Text>
               </View>
@@ -176,20 +189,20 @@ export default function EvaluationScreen({ navigation, route }) {
 
             {!isDelivered && (
               <View style={S.notice}>
-                <Text style={S.noticeText}>Cette commande n'est pas encore livrée : vous pourrez l'évaluer une fois reçue.</Text>
+                <Text style={S.noticeText}>{tr('Cette commande n\'est pas encore livrée : vous pourrez l\'évaluer une fois reçue.')}</Text>
               </View>
             )}
 
             {/* Restaurant */}
             <View style={S.ratingCard}>
-              <Text style={S.ratingCardTitle}>🍽️ Le restaurant et les plats</Text>
+              <Text style={S.ratingCardTitle}>{tr('🍽️ Le restaurant et les plats')}</Text>
               <StarRow value={restaurantRating} onChange={setRestaurantRating} disabled={!isDelivered} />
               {restaurantRating > 0 && (
-                <Text style={S.ratingLabel}>{RESTAURANT_LABELS[restaurantRating]}</Text>
+                <Text style={S.ratingLabel}>{restaurantLabels(tr)[restaurantRating]}</Text>
               )}
               <TextInput
                 style={S.commentInput}
-                placeholder="Un mot sur les plats, l'emballage… (optionnel)"
+                placeholder={tr('Un mot sur les plats, l\'emballage… (optionnel)')}
                 placeholderTextColor={C.placeholder}
                 value={restaurantComment}
                 onChangeText={setRestaurantComment}
@@ -212,22 +225,22 @@ export default function EvaluationScreen({ navigation, route }) {
                       : <Text style={{ fontSize: 24 }}>{vIcon ?? '🧑🏾‍🦱'}</Text>}
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={S.ratingCardTitle}>{courier.name ?? 'Votre coursier'}</Text>
+                    <Text style={S.ratingCardTitle}>{courier.name ?? tr('Votre coursier')}</Text>
                     <Text style={S.ratingCardSub}>
                       {courier.rating != null
-                        ? `⭐ ${courier.rating} (${courier.ratingCount ?? 0} avis)`
-                        : 'Nouveau livreur — soyez le premier à le noter'}
+                        ? `⭐ ${courier.rating} (${tr('{n} avis', { n: courier.ratingCount ?? 0 })})`
+                        : tr('Nouveau livreur — soyez le premier à le noter')}
                     </Text>
                     {vehicle ? <Text style={S.ratingCardSub}>{vIcon ? `${vIcon} ` : ''}{vehicle}</Text> : null}
                   </View>
                 </View>
                 <StarRow value={courierRating} onChange={setCourierRating} size={36} disabled={!isDelivered} />
                 {courierRating > 0 && (
-                  <Text style={S.ratingLabel}>{COURIER_LABELS[courierRating]}</Text>
+                  <Text style={S.ratingLabel}>{courierLabels(tr)[courierRating]}</Text>
                 )}
                 <TextInput
                   style={S.commentInput}
-                  placeholder="Ponctualité, contact, état de la commande… (optionnel)"
+                  placeholder={tr('Ponctualité, contact, état de la commande… (optionnel)')}
                   placeholderTextColor={C.placeholder}
                   value={courierComment}
                   onChangeText={setCourierComment}
@@ -243,7 +256,7 @@ export default function EvaluationScreen({ navigation, route }) {
           <View style={[S.submitBar, { paddingBottom: insets.bottom + 12 }]}>
             {!canSubmit && !sending && isDelivered && (
               <Text style={S.submitHint}>
-                {courier ? 'Notez le restaurant et le livreur pour envoyer' : 'Notez le restaurant pour envoyer'}
+                {courier ? tr('Notez le restaurant et le livreur pour envoyer') : tr('Notez le restaurant pour envoyer')}
               </Text>
             )}
             <TouchableOpacity
@@ -253,7 +266,7 @@ export default function EvaluationScreen({ navigation, route }) {
             >
               {sending
                 ? <ActivityIndicator color={C.white} />
-                : <Text style={S.submitBtnText}>Envoyer mon avis</Text>}
+                : <Text style={S.submitBtnText}>{tr('Envoyer mon avis')}</Text>}
             </TouchableOpacity>
           </View>
         </>

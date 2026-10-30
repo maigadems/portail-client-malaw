@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Fonts } from '../constants/theme';
+import { addressDisplayLabel } from '../api/addresses';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
@@ -29,6 +30,7 @@ import { staticMapUri } from '../api/staticMap';
 import { paymentLabelFor } from '../constants/payments';
 import { describeVehicle, vehicleIcon } from '../api/reviews';
 import { Alert } from '../components/AppAlert';
+import { dateLocale } from '../i18n/tr';
 
 /**
  * Le retour ne doit jamais renvoyer dans le tunnel de commande (Récap,
@@ -96,7 +98,7 @@ export default function SuiviScreen({ navigation }) {
 
   // Heure d'arrivée estimée = maintenant + durée du trajet restant.
   const etaLabel = trip
-    ? new Date(Date.now() + trip.durationMin * 60_000).toLocaleTimeString('fr-FR', {
+    ? new Date(Date.now() + trip.durationMin * 60_000).toLocaleTimeString(dateLocale(), {
         hour: '2-digit',
         minute: '2-digit',
       })
@@ -137,7 +139,7 @@ export default function SuiviScreen({ navigation }) {
   // affiché date de dix secondes ou de dix minutes.
   const positionTime = courierPosition?.timestamp ?? order?.delivery?.lastLocAt ?? null;
   const positionLabel = positionTime
-    ? new Date(positionTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    ? new Date(positionTime).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })
     : null;
 
   // Chargement initial du contexte : on ne conclut pas trop vite à l'absence
@@ -481,7 +483,7 @@ export default function SuiviScreen({ navigation }) {
             <View style={S.detailTextBlock}>
               <Text style={S.detailLabel}>{tr.deliveryAddressLabel}</Text>
               <Text style={S.detailValue}>
-                {deliveryAddr?.label ? `${deliveryAddr.label} — ` : ''}{deliveryAddr?.line ?? '—'}
+                {deliveryAddr?.label ? `${addressDisplayLabel(deliveryAddr.label)} — ` : ''}{deliveryAddr?.line ?? '—'}
               </Text>
             </View>
           </View>

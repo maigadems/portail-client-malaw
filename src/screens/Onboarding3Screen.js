@@ -5,8 +5,10 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import MalawLogo from '../components/MalawLogo';
 import { askLocationPermission } from '../utils/askLocation';
+import { useTr } from '../context/LanguageContext';
 
 export default function Onboarding3Screen({ navigation }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -59,14 +61,14 @@ export default function Onboarding3Screen({ navigation }) {
         <View style={S.heroCard}>
           <Image source={require('../../assets/images/onoarding 3.png')} style={S.heroImage} resizeMode="cover" />
           <View style={S.overlayBadge}>
-            <Text style={S.overlayBadgeText}>⭐ Qualité certifiée · Restaurants sélectionnés</Text>
+            <Text style={S.overlayBadgeText}>{tr('⭐ Qualité certifiée · Restaurants sélectionnés')}</Text>
           </View>
         </View>
       </View>
 
       {/* Text */}
       <View style={S.textBlock}>
-        <Text style={S.heading}>Qualité Premium</Text>
+        <Text style={S.heading}>{tr('Qualité Premium')}</Text>
         <Text style={S.subtext}>Une sélection rigoureuse des{'\n'}meilleurs restaurants</Text>
       </View>
 
@@ -79,7 +81,7 @@ export default function Onboarding3Screen({ navigation }) {
 
       {/* CTA */}
       <TouchableOpacity style={S.startBtn} onPress={finish} disabled={asking}>
-        <Text style={S.startBtnText}>Commencer</Text>
+        <Text style={S.startBtnText}>{tr('Commencer')}</Text>
         <View style={S.startBtnIconBg}>
           <Text style={S.startBtnIcon}>→</Text>
         </View>

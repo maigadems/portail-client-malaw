@@ -7,6 +7,7 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
 import ClosedOverlay from '../components/ClosedOverlay';
+import CoverImage from '../components/CoverImage';
 import { apiPublic } from '../api/client';
 import {
   listRestaurantsNearby,
@@ -423,11 +424,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
               {restaurants.map((resto) => (
                 <TouchableOpacity key={resto.id} style={S.restaurantCard} onPress={() => { saveRecentSearch(query); navigation.navigate('DetailRestaurant', { restaurant: resto }); }}>
                   <View style={S.restaurantImageBox}>
-                    {resto.image
-                      ? <Image source={resto.image} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                      : <View style={S.restaurantImagePlaceholder}><Ionicons name="restaurant-outline" size={36} color={C.placeholder} /></View>}
-                    {resto.tag && <View style={S.tagBadge}><Text style={S.tagBadgeText}>{resto.tag}</Text></View>}
-                    {resto.promo && <View style={[S.tagBadge, S.promoBadge]}><Text style={S.tagBadgeText}>{resto.promo}</Text></View>}
+                    <CoverImage source={resto.image} iconSize={36} />
                     {!resto.isOpen && <ClosedOverlay />}
                   </View>
                   <View style={[S.cardInfo, !resto.isOpen && S.cardInfoClosed]}>
@@ -508,12 +505,8 @@ const styles = (C) => StyleSheet.create({
   cuisineChipTextActive: { color: '#FFFFFF' },
   platImagePlaceholder: { width: 90, height: 90, backgroundColor: C.lightGray, justifyContent: 'center', alignItems: 'center' },
   platEmoji: { fontSize: 32 },
-  restaurantImagePlaceholder: { ...StyleSheet.absoluteFillObject, backgroundColor: C.lightGray, justifyContent: 'center', alignItems: 'center' },
   restaurantCard: { backgroundColor: C.white, borderRadius: 16, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   restaurantImageBox: { height: 180, overflow: 'hidden' },
-  tagBadge: { position: 'absolute', top: 12, left: 12, backgroundColor: C.darkGreen, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  promoBadge: { left: undefined, right: 12, backgroundColor: C.gold },
-  tagBadgeText: { color: '#FFFFFF', fontSize: 11, fontFamily: Fonts.manrope.bold },
   cardInfo: { padding: 16, gap: 4 },
   // Restaurant fermé : le texte s'estompe en plus du voile sur la photo.
   cardInfoClosed: { opacity: 0.5 },

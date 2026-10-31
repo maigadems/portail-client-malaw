@@ -54,6 +54,8 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   // transmis (déjà des données serveur), et le menu reste vide jusqu'à la
   // réponse de l'API.
   const [info, setInfo] = useState(resto ?? {});
+  // Photo illisible (format non décodé, fichier absent) : visuel neutre.
+  const [heroFailed, setHeroFailed] = useState(false);
   const [menuItems, setMenuItems] = useState([]);
   const [menuLoading, setMenuLoading] = useState(true);
   const [menuError, setMenuError] = useState(null);
@@ -243,8 +245,8 @@ export default function DetailRestaurantScreen({ navigation, route }) {
       >
         {/* Hero image */}
         <Animated.View style={[S.hero, { transform: [{ scale: heroScale }] }]}>
-          {info.image ? (
-            <Image source={info.image} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          {info.image && !heroFailed ? (
+            <Image source={info.image} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setHeroFailed(true)} />
           ) : (
             <View style={S.heroPlaceholder}>
               <Ionicons name="restaurant-outline" size={72} color={C.white} style={{ opacity: 0.6 }} />

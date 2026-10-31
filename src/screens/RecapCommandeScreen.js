@@ -174,7 +174,7 @@ export default function RecapCommandeScreen({ navigation }) {
           <View style={S.restaurantInfo}>
             <Text style={S.restaurantName}>{restaurant?.name}</Text>
             <View style={S.restaurantMetaRow}>
-              <Text style={S.restaurantMeta}>⭐ {restaurant?.rating} ·</Text>
+              {restaurant?.rating ? <Text style={S.restaurantMeta}>⭐ {restaurant.rating} ·</Text> : null}
               <Ionicons name="time-outline" size={12} color={C.placeholder} style={{ marginHorizontal: 3 }} />
               <Text style={S.restaurantMeta}>{restaurant?.time}</Text>
             </View>

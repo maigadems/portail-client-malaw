@@ -11,15 +11,6 @@ export default function MainTabs({ navigation, route }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchCategory, setSearchCategory] = useState(null);
 
-  // `category` : catégorie réelle de plat (Plats, Fast-food...) — utilisée
-  // par les raccourcis mappés (blocs héros/chips de l'accueil, cuisines
-  // populaires de Recherche). `query` reste le texte libre classique.
-  const goToSearch = (query, category = null) => {
-    setSearchQuery(query);
-    setSearchCategory(category);
-    setActiveTab('Recherche');
-  };
-
   const handleTabPress = (tab) => {
     if (tab !== 'Recherche') { setSearchQuery(''); setSearchCategory(null); }
     setActiveTab(tab);
@@ -27,11 +18,11 @@ export default function MainTabs({ navigation, route }) {
 
   const renderScreen = () => {
     switch (activeTab) {
-      case 'Accueil': return <AccueilScreen navigation={navigation} onSearchPress={goToSearch} />;
+      case 'Accueil': return <AccueilScreen navigation={navigation} />;
       case 'Recherche': return <RechercheScreen navigation={navigation} initialQuery={searchQuery} initialCategory={searchCategory} />;
       case 'Commandes': return <CommandesScreen navigation={navigation} />;
       case 'Profil': return <ProfilScreen navigation={navigation} />;
-      default: return <AccueilScreen navigation={navigation} onSearchPress={goToSearch} />;
+      default: return <AccueilScreen navigation={navigation} />;
     }
   };
 

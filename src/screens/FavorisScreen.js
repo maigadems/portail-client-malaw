@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator, RefreshControl,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import { useLang } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
 import EmptyState from '../components/EmptyState';
 import ClosedOverlay from '../components/ClosedOverlay';
+import CoverImage from '../components/CoverImage';
 import { Alert } from '../components/AppAlert';
 import { toRestaurantCard } from '../api/restaurants';
 import { listFavorites, removeFavorite, hasSession } from '../api/favorites';
@@ -132,9 +133,7 @@ export default function FavorisScreen({ navigation }) {
               onPress={() => navigation.navigate('DetailRestaurant', { restaurant: resto })}
             >
               <View style={S.imageBox}>
-                {resto.image
-                  ? <Image source={resto.image} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                  : <Ionicons name="restaurant-outline" size={32} color={C.placeholder} />}
+                <CoverImage source={resto.image} iconSize={32} />
                 {!resto.isOpen && <ClosedOverlay />}
                 <TouchableOpacity
                   style={S.heartBtn}

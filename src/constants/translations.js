@@ -84,13 +84,7 @@ export const translations = {
 
     // Accueil
     home: {
-      heroTitle: 'Commandes, on te\nlivre Taf Taf ',
-      heroBlocks: [
-        { label: 'Repas', sub: 'Menus Complets & Saveurs Authentiques' },
-        { label: 'Fast-food', sub: 'Burgers Savoureux & Snacks Croustillants' },
-        { label: 'Boissons & Glaces', sub: 'Jus Frais & Crèmes Glacées' },
-      ],
-      partnersTitle: 'Restaurants\nPartenaires',
+      partnersTitle: 'Restaurants partenaires',
       partnersSubtitle: 'Près de chez vous',
       filterTitle: 'Filtrer les restaurants',
       reset: 'Réinitialiser',
@@ -628,13 +622,7 @@ export const translations = {
     },
 
     home: {
-      heroTitle: 'Order, we deliver\nit Taf Taf ',
-      heroBlocks: [
-        { label: 'Meals', sub: 'Full Menus & Authentic Flavours' },
-        { label: 'Fast food', sub: 'Tasty Burgers & Crispy Snacks' },
-        { label: 'Drinks & Ice cream', sub: 'Fresh Juices & Ice Creams' },
-      ],
-      partnersTitle: 'Partner\nRestaurants',
+      partnersTitle: 'Partner restaurants',
       partnersSubtitle: 'Near you',
       filterTitle: 'Filter restaurants',
       reset: 'Reset',

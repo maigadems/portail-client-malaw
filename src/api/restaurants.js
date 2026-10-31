@@ -7,55 +7,19 @@ import { tr } from '../i18n/tr';
  *   GET /restaurants          → { items: [...] }
  *   GET /restaurants/:id      → restaurant + menu[]
  *
- * Les imageUrl en base sont de la forme "/images/<fichier>" (servies par
- * l'API). Les mêmes fichiers étant bundlés dans l'app, on résout d'abord en
- * local (rendu instantané, hors-ligne) et on retombe sur l'URL distante pour
- * toute image inconnue (futurs restaurants ajoutés via la plateforme).
+ * Les imageUrl en base sont soit absolues, soit de la forme "/images/<fichier>"
+ * (servies par l'API). On affiche toujours la photo du serveur : l'app
+ * n'embarque plus de copies des visuels de démonstration, qui masquaient la
+ * vraie photo choisie par le restaurateur.
  */
 
 const ORIGIN = API_URL.replace(/\/api$/, '');
 
-const LOCAL_IMAGES = {
-  'restau1.avif': require('../../assets/images/restau1.avif'),
-  'restau2.jpg': require('../../assets/images/restau2.jpg'),
-  'restau3.avif': require('../../assets/images/restau3.avif'),
-  'restau4.avif': require('../../assets/images/restau4.avif'),
-  'restau5.avif': require('../../assets/images/restau5.avif'),
-  'riz-rouge-au-poulet.webp': require('../../assets/images/riz-rouge-au-poulet.webp'),
-  'burger.jpg': require('../../assets/images/burger.jpg'),
-  'tacos.jpeg': require('../../assets/images/tacos.jpeg'),
-  'kebab.webp': require('../../assets/images/kebab.webp'),
-  'asiatique.jpg': require('../../assets/images/asiatique.jpg'),
-};
-
 export function imageSource(imageUrl) {
   if (!imageUrl) return null;
   if (/^https?:/.test(imageUrl)) return { uri: imageUrl };
-  const file = imageUrl.split('/').pop();
-  return LOCAL_IMAGES[file] ?? { uri: `${ORIGIN}${imageUrl}` };
+  return { uri: `${ORIGIN}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}` };
 }
-
-// Emoji d'illustration pour les plats sans photo (même rendu qu'avant).
-const EMOJI_BY_NAME = {
-  'Thiéboudiène Royal': '🍛',
-  'Yassa Poulet': '🍗',
-  'Mafé Poulet': '🍛',
-  'Bissap glacé': '🧃',
-  'Thiakry': '🍮',
-  'Crevettes grillées': '🦐',
-  'Thiof grillé': '🐟',
-  'Accras de crevettes': '🍤',
-  'Plateau sushi (12 pièces)': '🍱',
-  'Soupe miso': '🍜',
-  'Tacos Almadies': '🌮',
-  'Kebab Maison': '🥙',
-  'Chawarma': '🥙',
-  'Falafel': '🧆',
-  'Jus de citron': '🍋',
-  'Burger Dakarois': '🍔',
-  'Brochettes de bœuf': '🍢',
-  'Poulet braisé': '🍗',
-};
 
 // Catégories saisies côté restaurateur : Plats, Fast-food, Boissons,
 // Desserts. Grillades et Entrées sont héritées d'anciens plats — conservées
@@ -70,7 +34,7 @@ const EMOJI_BY_CATEGORY = {
 };
 
 export function dishEmoji(item) {
-  return EMOJI_BY_NAME[item.name] ?? EMOJI_BY_CATEGORY[item.category] ?? '🍽️';
+  return EMOJI_BY_CATEGORY[item.category] ?? '🍽️';
 }
 
 /** Restaurant API → forme attendue par les cartes Accueil / Recherche. */
@@ -79,11 +43,11 @@ export function toRestaurantCard(r) {
     id: r.id,
     name: r.name,
     cuisine: r.cuisine ?? '',
-    rating: Number(r.rating ?? 0).toFixed(1),
+    // Moyenne des avis clients, recalculée par le serveur. 0 = aucun avis :
+    // null pour que l'interface n'affiche pas « ⭐ 0.0 ».
+    rating: Number(r.rating) > 0 ? Number(r.rating).toFixed(1) : null,
     time: `${r.prepTimeMin ?? 20} min`,
     image: imageSource(r.imageUrl),
-    tag: r.tag ?? null,
-    promo: r.promoLabel ?? null,
     deliveryFee: r.deliveryFee ?? 0,
     postiches: r.postiches ?? [],
     description: r.description ?? '',

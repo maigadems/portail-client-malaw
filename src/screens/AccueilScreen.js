@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, Pressable, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, Pressable, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
 import ClosedOverlay from '../components/ClosedOverlay';
+import CoverImage from '../components/CoverImage';
 import { Alert } from '../components/AppAlert';
 import { listRestaurantsNearby, toRestaurantCard, neighborhoodOf } from '../api/restaurants';
 import { favoriteIds, toggleFavorite, hasSession } from '../api/favorites';
@@ -18,18 +19,6 @@ import { useTr } from '../context/LanguageContext';
 import { useActiveOrder } from '../context/OrderContext';
 import { useCart } from '../context/CartContext';
 import { needsOnlinePayment } from '../api/tracking';
-
-const HERO_IMAGES = [
-  require('../../assets/images/riz-rouge-au-poulet.webp'),
-  require('../../assets/images/fastfood.png'),
-  require('../../assets/images/dessert.jpg'),
-];
-
-// Catégorie réelle (saisissable par le restaurateur) correspondant à chaque
-// bloc héros, par position — même mapping que les cartes "Cuisines
-// populaires" de RechercheScreen. Basé sur l'index plutôt que le libellé
-// traduit de h.heroBlocks, qui change selon la langue.
-const HERO_CATEGORIES = ['Plats', 'Fast-food', 'Boissons'];
 
 // Seuils réels derrière les libellés de filtres, par position dans
 // h.deliveryOptions / h.timeOptions. On indexe plutôt qu'on ne lit le texte :
@@ -43,7 +32,7 @@ function prepMinutes(resto) {
   return typeof min === 'number' ? min : null;
 }
 
-export default function AccueilScreen({ navigation, onSearchPress }) {
+export default function AccueilScreen({ navigation }) {
   const tr = useTr();
   const insets = useSafeAreaInsets();
   const C = useColors();
@@ -242,25 +231,9 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
           </TouchableOpacity>
         ) : null}
 
-        <View style={S.heroSection}>
-          <Text style={S.heroTitle}>
-            {h.heroTitle}
-            <MaterialCommunityIcons name="motorbike" size={26} color={C.darkGreen} />
-          </Text>
-          <View style={S.heroBlocks}>
-            {h.heroBlocks.map((block, i) => (
-              <TouchableOpacity key={i} style={[S.heroBlock, i === 0 && S.heroBlockLarge]} activeOpacity={0.88} onPress={() => onSearchPress && onSearchPress('', HERO_CATEGORIES[i])}>
-                <Image source={HERO_IMAGES[i]} style={S.heroBlockImage} resizeMode="cover" />
-                <View style={S.heroBlockOverlay} />
-                <View style={S.heroBlockContent}>
-                  <Text style={S.heroBlockLabel}>{block.label}</Text>
-                  <Text style={S.heroBlockSub}>{block.sub}</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
+        {/* Les restaurants viennent juste après les catégories : le grand
+            titre et les trois blocs-photos qui les précédaient repoussaient
+            la liste sous la ligne de flottaison. */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={S.categoriesScroll} contentContainerStyle={S.categoriesContent}>
           {POSTICHES.map((p) => (
             <TouchableOpacity
@@ -323,12 +296,9 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
           {visibleRestaurants.map((resto) => (
             <TouchableOpacity key={resto.id} style={S.restaurantCard} onPress={() => navigation.navigate('DetailRestaurant', { restaurant: resto })}>
               <View style={S.restaurantImageContainer}>
-                {/* Visuel neutre quand l'établissement n'a pas encore de
-                    photo — plutôt qu'une image empruntée à un autre. */}
-                {resto.image
-                  ? <Image source={resto.image} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                  : <View style={S.imagePlaceholder}><Ionicons name="restaurant-outline" size={40} color={C.placeholder} /></View>}
-                {resto.tag && <View style={S.restaurantTagBadge}><Text style={S.restaurantTagText}>{resto.tag}</Text></View>}
+                {/* Visuel neutre quand l'établissement n'a pas de photo ou
+                    qu'elle ne se charge pas — plutôt qu'un cadre vide. */}
+                <CoverImage source={resto.image} />
                 <TouchableOpacity
                   style={S.cardHeartBtn}
                   onPress={() => basculerFavori(resto)}
@@ -341,9 +311,6 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
                     color={favIds.has(resto.id) ? '#EF4444' : C.charcoal}
                   />
                 </TouchableOpacity>
-                {/* Posé en dernier : recouvre aussi le badge promo/tag, qui
-                    n'a plus lieu d'attirer l'œil quand on ne peut pas
-                    commander. */}
                 {!resto.isOpen && <ClosedOverlay />}
               </View>
               <View style={[S.restaurantInfo, !resto.isOpen && S.restaurantInfoClosed]}>
@@ -419,23 +386,13 @@ const styles = (C) => StyleSheet.create({
   activeOrderTitle: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: '#FFFFFF' },
   activeOrderSub: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: 'rgba(255,255,255,0.85)' },
   activeOrderChevron: { fontSize: 24, color: '#FFFFFF' },
-  heroSection: { paddingHorizontal: 24, paddingTop: 24, gap: 16 },
-  heroTitle: { fontSize: 30, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, lineHeight: 38 },
-  heroBlocks: { gap: 8 },
-  heroBlock: { height: 110, borderRadius: 16, overflow: 'hidden', backgroundColor: C.darkGreen },
-  heroBlockLarge: { height: 200 },
-  heroBlockImage: { width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 },
-  heroBlockOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.38)' },
-  heroBlockContent: { position: 'absolute', bottom: 18, left: 20, right: 20, gap: 3 },
-  heroBlockLabel: { fontSize: 22, fontFamily: Fonts.epilogue.bold, color: '#FFFFFF' },
-  heroBlockSub: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: 'rgba(255,255,255,0.82)', lineHeight: 18 },
-  categoriesScroll: { marginTop: 24 },
-  categoriesContent: { paddingHorizontal: 24, gap: 8 },
-  categoryBtn: { height: 56, paddingHorizontal: 20, borderRadius: 100, backgroundColor: C.lightGray, justifyContent: 'center', alignItems: 'center', marginRight: 8 },
+  categoriesScroll: { marginTop: 16, flexGrow: 0 },
+  categoriesContent: { paddingHorizontal: 24 },
+  categoryBtn: { height: 44, paddingHorizontal: 18, borderRadius: 100, backgroundColor: C.lightGray, justifyContent: 'center', alignItems: 'center', marginRight: 8 },
   categoryBtnActive: { backgroundColor: C.darkGreen },
-  categoryText: { fontSize: 16, fontFamily: Fonts.manrope.bold, color: C.charcoal },
+  categoryText: { fontSize: 15, fontFamily: Fonts.manrope.bold, color: C.charcoal },
   categoryTextActive: { color: '#FFFFFF' },
-  sectionContainer: { paddingHorizontal: 24, marginTop: 32, gap: 16 },
+  sectionContainer: { paddingHorizontal: 24, marginTop: 20, gap: 16 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   sectionTitle: { fontSize: 24, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, lineHeight: 32 },
   sectionSubtitle: { fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.darkGray, marginTop: 4 },
@@ -445,15 +402,12 @@ const styles = (C) => StyleSheet.create({
   retryBtn: { height: 46, paddingHorizontal: 24, borderRadius: 100, backgroundColor: C.darkGreen, justifyContent: 'center', alignItems: 'center' },
   retryBtnText: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.manrope.bold },
   headerActions: { flexDirection: 'row', gap: 8 },
-  imagePlaceholder: { ...StyleSheet.absoluteFillObject, backgroundColor: C.lightGray, justifyContent: 'center', alignItems: 'center' },
   cardHeartBtn: { position: 'absolute', top: 12, right: 12, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.9)', justifyContent: 'center', alignItems: 'center' },
   filterBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.offWhite, justifyContent: 'center', alignItems: 'center', position: 'relative' },
   filterBadge: { position: 'absolute', top: -2, right: -2, width: 16, height: 16, borderRadius: 8, backgroundColor: C.darkGreen, justifyContent: 'center', alignItems: 'center' },
   filterBadgeText: { color: '#FFFFFF', fontSize: 9, fontFamily: Fonts.manrope.bold },
   restaurantCard: { backgroundColor: C.offWhite, borderRadius: 16, overflow: 'hidden' },
-  restaurantImageContainer: { height: 200, position: 'relative' },
-  restaurantTagBadge: { position: 'absolute', top: 12, left: 12, backgroundColor: C.darkGreen, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  restaurantTagText: { color: '#FFFFFF', fontSize: 11, fontFamily: Fonts.manrope.bold },
+  restaurantImageContainer: { height: 180, position: 'relative', overflow: 'hidden' },
   restaurantInfo: { padding: 16, gap: 4 },
   // Le texte s'estompe aussi : le voile seul ne suffit pas quand on parcourt
   // la liste au pouce, sans regarder les photos.

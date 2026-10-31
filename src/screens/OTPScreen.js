@@ -9,6 +9,7 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { sendOtp, verifyOtp, updateProfile, OTP_LENGTH } from '../api/auth';
 import { uploadAvatar } from '../api/uploads';
+import { finishLogin } from '../navigation/goToMain';
 import { tr } from '../i18n/tr';
 
 // Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
@@ -119,7 +120,7 @@ export default function OTPScreen({ navigation, route }) {
         }
       }
       Animated.spring(successScale, { toValue: 1, friction: 5, useNativeDriver: true }).start(() => {
-        setTimeout(() => navigation.replace('Main'), 800);
+        setTimeout(() => finishLogin(navigation), 800);
       });
     } catch (e) {
       setError(e.status === 401 ? a.otpWrong : e.message);

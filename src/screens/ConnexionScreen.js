@@ -8,6 +8,7 @@ import { useLang } from '../context/LanguageContext';
 import MalawLogo from '../components/MalawLogo';
 import { login, PIN_LENGTH } from '../api/auth';
 import { normalizeSenegalPhone } from '../utils/phone';
+import { finishLogin } from '../navigation/goToMain';
 
 export default function ConnexionScreen({ navigation }) {
   const C = useColors();
@@ -36,7 +37,7 @@ export default function ConnexionScreen({ navigation }) {
     setLoading(true);
     try {
       await login(phone, pin);
-      navigation.replace('Main');
+      finishLogin(navigation);
     } catch (e) {
       setError(e.message);
     } finally {

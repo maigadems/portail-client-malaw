@@ -9,6 +9,7 @@ import { useCart } from '../context/CartContext';
 import { createDispute, DISPUTE_CATEGORIES, DISPUTE_STATUS_LABELS } from '../api/disputes';
 import { listMyOrders } from '../api/orders';
 import { Alert } from '../components/AppAlert';
+import { goToMain } from '../navigation/goToMain';
 import { dateLocale, tr } from '../i18n/tr';
 
 // Nombre de commandes proposées au choix quand l'écran est ouvert sans
@@ -122,7 +123,7 @@ export default function LitigeScreen({ navigation, route }) {
         <TouchableOpacity style={S.primaryBtn} onPress={() => navigation.replace('MesReclamations')}>
           <Text style={S.primaryBtnText}>{l.trackClaims}</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => navigation.replace('Main')}>
+        <TouchableOpacity onPress={() => goToMain(navigation)}>
           <Text style={S.contactLink}>{l.backHome}</Text>
         </TouchableOpacity>
       </View>

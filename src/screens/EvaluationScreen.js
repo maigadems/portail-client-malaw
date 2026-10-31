@@ -8,6 +8,7 @@ import { getOrder } from '../api/orders';
 import { imageSource } from '../api/restaurants';
 import { submitReview, describeVehicle, vehicleIcon } from '../api/reviews';
 import { Alert } from '../components/AppAlert';
+import { goToMain } from '../navigation/goToMain';
 import { useTr } from '../context/LanguageContext';
 import { dateLocale } from '../i18n/tr';
 
@@ -88,7 +89,7 @@ export default function EvaluationScreen({ navigation, route }) {
   // raison d'être de cet écran.
   const canSubmit = isDelivered && restaurantRating > 0 && (!courier || courierRating > 0) && !sending;
 
-  const goHome = () => navigation.replace('Main', { initialTab: 'Commandes' });
+  const goHome = () => goToMain(navigation, 'Commandes');
 
   const handleSubmit = async () => {
     if (!canSubmit) return;

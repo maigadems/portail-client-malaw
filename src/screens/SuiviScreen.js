@@ -31,6 +31,7 @@ import { staticMapUri } from '../api/staticMap';
 import { paymentLabelFor } from '../constants/payments';
 import { describeVehicle, vehicleIcon } from '../api/reviews';
 import { Alert } from '../components/AppAlert';
+import { goToMain } from '../navigation/goToMain';
 import { dateLocale } from '../i18n/tr';
 
 /**
@@ -182,7 +183,8 @@ export default function SuiviScreen({ navigation }) {
             </>
           )}
         </View>
-        <BottomNavBar activeTab="Commandes" onTabPress={goToHistoryFrom(navigation)} />
+        {/* Chaque onglet mène à lui-même : tous ouvraient les Commandes. */}
+        <BottomNavBar activeTab="Commandes" onTabPress={(tab) => goToMain(navigation, tab)} />
       </View>
     );
   }

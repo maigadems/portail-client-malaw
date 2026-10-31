@@ -19,6 +19,7 @@ import { useLang } from '../context/LanguageContext';
 import { getOrder, getPaymentUrl, simulatePayment } from '../api/orders';
 import { Alert } from '../components/AppAlert';
 import { dateLocale, tr } from '../i18n/tr';
+import { goToMain } from '../navigation/goToMain';
 
 /**
  * Règlement Wave / Orange Money chez le prestataire, puis vérification du
@@ -102,11 +103,20 @@ export default function PaiementScreen({ navigation, route }) {
   // Sortie voulue (paiement confirmé, « Payer plus tard ») : ne pas l'intercepter.
   const allowLeave = useRef(false);
 
-  /** Opens the orders list after payment. */
+  /**
+   * Sortie de l'écran. Payée, la commande s'ouvre dans le Suivi : c'est ce
+   * que le client veut voir ensuite, plutôt que la liste de ses commandes.
+   * Toute la pile est remplacée : celle du dessous est le tunnel de commande,
+   * panier déjà vidé.
+   */
   const goToOrders = useCallback((order) => {
-    if (order) setLastOrder(order);
     allowLeave.current = true;
-    navigation.replace('Main', { initialTab: 'Commandes' });
+    if (order) {
+      setLastOrder(order);
+      navigation.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'Suivi' }] });
+      return;
+    }
+    goToMain(navigation, 'Commandes');
   }, [navigation, setLastOrder]);
 
   // Récupère l'adresse de paiement quand l'écran a été ouvert sans elle

@@ -60,7 +60,8 @@ describe('Connexion', () => {
 
     await fillAndSubmit('77 123 45 67', '1234');
 
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('Main'), { timeout: 8000 });
+    // Toute la pile est remplacée : le retour depuis l'accueil ne ramène pas à la connexion.
+    await waitFor(() => expect(navigation.reset).toHaveBeenCalledWith({ index: 0, routes: [{ name: 'Main', params: undefined }] }), { timeout: 8000 });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       phone: '+221771234567',
       pin: '1234',
@@ -85,7 +86,7 @@ describe('Connexion', () => {
     await fillAndSubmit('771234567', '0000');
 
     expect(await screen.findByText(fr.errors.codes.INVALID_CREDENTIALS)).toBeTruthy();
-    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(navigation.reset).not.toHaveBeenCalled();
   });
 
   it('dit clairement quand le serveur est injoignable', async () => {

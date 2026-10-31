@@ -19,11 +19,18 @@ export default function BottomNavBar({ activeTab, onTabPress }) {
   const { t } = useLang();
 
   return (
-    <View style={[styles(C).container, { paddingBottom: insets.bottom }]}>
+    <View style={[styles(C).container, { paddingBottom: insets.bottom }]} accessibilityRole="tablist">
       {tabs.map(({ key, labelKey, icon, iconActive }) => {
         const isActive = activeTab === key;
         return (
-          <TouchableOpacity key={key} onPress={() => onTabPress(key)} style={styles(C).tab} activeOpacity={0.7}>
+          <TouchableOpacity
+            key={key}
+            onPress={() => onTabPress(key)}
+            style={styles(C).tab}
+            activeOpacity={0.7}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+          >
             <View style={[styles(C).iconWrap, isActive && styles(C).iconWrapActive]}>
               <Ionicons name={isActive ? iconActive : icon} size={22} color={C.activeGreen} />
             </View>
@@ -42,9 +49,11 @@ const styles = (C) => StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: C.mediumGray,
     paddingTop: 8,
-    height: 91,
+    // Pas de hauteur fixe : les 91 px incluaient la marge du bas du téléphone.
+    // Avec les trois boutons de navigation Android (≈ 48 px de marge), il ne
+    // restait qu'une trentaine de pixels pour l'icône et le libellé, rognés.
   },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingTop: 4, paddingBottom: 8 },
   iconWrap: { width: 48, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
   iconWrapActive: {
     backgroundColor: C.activeGreen + '1E',

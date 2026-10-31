@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { View, StyleSheet, BackHandler } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import AccueilScreen from '../screens/AccueilScreen';
 import RechercheScreen from '../screens/RechercheScreen';
 import CommandesScreen from '../screens/HistoriqueScreen';
@@ -15,6 +16,20 @@ export default function MainTabs({ navigation, route }) {
     if (tab !== 'Recherche') { setSearchQuery(''); setSearchCategory(null); }
     setActiveTab(tab);
   };
+
+  // Retour Android : depuis un autre onglet, il ramène à l'accueil. Il
+  // fermait l'app depuis n'importe quel onglet. Actif seulement quand les
+  // onglets sont à l'écran, pas sous une fiche ouverte par-dessus.
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (activeTab === 'Accueil') return false;
+      setSearchQuery('');
+      setSearchCategory(null);
+      setActiveTab('Accueil');
+      return true;
+    });
+    return () => sub.remove();
+  }, [activeTab]));
 
   const renderScreen = () => {
     switch (activeTab) {

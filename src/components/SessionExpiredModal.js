@@ -5,6 +5,7 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { onSessionExpired } from '../api/sessionEvents';
 import { navigationRef } from '../navigation/AppNavigator';
+import { rememberRoutesBeforeExpiry } from '../navigation/goToMain';
 
 /**
  * Montée une seule fois à la racine de l'app (voir App.js). Écoute
@@ -26,6 +27,8 @@ export default function SessionExpiredModal() {
   const handleReconnect = () => {
     setVisible(false);
     if (navigationRef.isReady()) {
+      // Après la reconnexion, le client reprend sur l'écran qu'il quittait.
+      rememberRoutesBeforeExpiry(navigationRef.getRootState());
       navigationRef.reset({ index: 0, routes: [{ name: 'Connexion' }] });
     }
   };

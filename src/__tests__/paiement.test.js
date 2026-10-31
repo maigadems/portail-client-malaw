@@ -34,7 +34,7 @@ const order = (paymentStatus, status = 'PENDING') => ({
   total: 6500,
 });
 
-it('simule le paiement, attend la confirmation du serveur, puis rejoint les commandes', async () => {
+it('simule le paiement, attend la confirmation du serveur, puis ouvre le suivi', async () => {
   const fetchMock = mockApi({
     'POST /payments/simulate/ord_42': response(200, { id: 'ord_42', paymentStatus: 'PAID' }),
     'GET /orders/ord_42': response(200, order('PAID')),
@@ -51,7 +51,7 @@ it('simule le paiement, attend la confirmation du serveur, puis rejoint les comm
   await fireEvent.press(screen.getByText(/Simuler le paiement de 6.500 FCFA/));
 
   await waitFor(() =>
-    expect(navigation.replace).toHaveBeenCalledWith('Main', { initialTab: 'Commandes' }),
+    expect(navigation.reset).toHaveBeenCalledWith({ index: 1, routes: [{ name: 'Main' }, { name: 'Suivi' }] }),
   );
   const simulateCall = fetchMock.mock.calls.find(([url]) => url.includes('/payments/simulate/'));
   expect(JSON.parse(simulateCall[1].body)).toEqual({ outcome: 'PAID' });
@@ -70,5 +70,5 @@ it('affiche le refus et reste sur l’écran quand le paiement simulé échoue',
   await fireEvent.press(screen.getByText(pay.simFail));
 
   expect(await screen.findByText(pay.refusedTitle)).toBeTruthy();
-  expect(navigation.replace).not.toHaveBeenCalled();
+  expect(navigation.reset).not.toHaveBeenCalled();
 });

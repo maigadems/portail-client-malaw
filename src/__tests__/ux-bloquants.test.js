@@ -142,7 +142,7 @@ describe('B2 — Paiement : retour Android en sortie de tunnel', () => {
     const [title, , buttons] = alertSpy.mock.calls.at(-1);
     expect(title).toBe(fr.payment.abandonTitle);
     buttons[1].onPress();
-    expect(navigation.replace).toHaveBeenCalledWith('Main', { initialTab: 'Commandes' });
+    expect(navigation.reset).toHaveBeenCalledWith({ index: 0, routes: [{ name: 'Main', params: { initialTab: 'Commandes' } }] });
   });
 });
 

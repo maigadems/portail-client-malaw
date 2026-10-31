@@ -8,6 +8,8 @@
 
 ## 0. État après la Phase 2 (31 octobre 2026)
 
+> Une **seconde passe** (§10) a trouvé et corrigé 11 nouveaux points, dont un bloquant sur la fiche restaurant.
+
 **Décisions** :
 - pas de navigation sans compte ;
 - envoi du code de vérification simulé, faute d'API SMS ou WhatsApp ;
@@ -50,7 +52,7 @@
 | m5 « Incontournables » vide | **Résolu** | `355799c` |
 | m6 Texte système agrandi | **Reporté** : à vérifier sur appareil avant toute correction | — |
 | m7 Double envoi d'une réclamation | **Résolu** | `a7a37b9` |
-| m8 Retour à l'écran d'origine après « session expirée » | **Reporté** (effort M, rare depuis B5) | — |
+| m8 Retour à l'écran d'origine après « session expirée » | **Résolu** lors de la seconde passe (§10), même compte uniquement | `f565a9b` |
 
 ### Parcours à retester sur un vrai téléphone
 
@@ -71,6 +73,17 @@ Sur un Android d'entrée de gamme, en 3G si possible :
 13. **Déconnexion** en mode avion : confirmation, puis sortie immédiate.
 14. **Profil** : Mes réclamations, Aide et support (appel au 78 193 26 83).
 15. **Texte système agrandi** (Paramètres Android → Taille de police au maximum) : noter les textes coupés (m6).
+
+Ajoutés par la seconde passe (§10) :
+
+16. **Retour Android après connexion** : se connecter, puis appuyer sur retour depuis l'accueil. L'app se ferme ; elle ne revient ni à l'onboarding ni au formulaire.
+17. **Retour Android sur les onglets** : depuis Commandes ou Profil, retour mène à l'Accueil ; un second appui ferme l'app.
+18. **Fiche restaurant, en haut de page** : « Partager » ouvre le partage sans toucher au cœur ; le cœur de la photo bascule le favori. Faire défiler : l'en-tête vert apparaît et ses boutons répondent.
+19. **Paiement réussi** : le suivi s'ouvre directement ; retour mène à l'accueil, jamais au panier vide.
+20. **Barre d'onglets** sur un téléphone à trois boutons de navigation : icônes et libellés entiers.
+21. **Barre d'onglets du Suivi** : « Accueil » ouvre l'accueil, « Profil » le profil.
+22. **Session expirée** (forcer en effaçant les jetons côté serveur) sur la fiche d'un restaurant : se reconnecter avec le même numéro ramène sur cette fiche ; avec un autre numéro, sur l'accueil.
+23. **Panier** : « Ajouter d'autres plats » rouvre le menu du restaurant.
 
 ---
 
@@ -311,3 +324,49 @@ Un 4e test couvrirait l'OTP : coller « 123456 » doit remplir les 6 cases et d�
 4. **Badges et promo (M4)** : « Halal », « Emballage éco » et « Livraison express » correspondent-ils à une information que les restaurants pourront renseigner (on les afficherait alors depuis la donnée), ou faut-il les retirer ? La promo MALAW15 doit-elle rester mise en avant, en pré-remplissant le code dans le panier ?
 5. **Tunnel (M12)** : OK pour fusionner « Moyen de paiement » dans le Récapitulatif ?
 6. **Onboarding (m2)** : à montrer une seule fois par installation ?
+
+---
+
+## 10. Seconde passe (31 octobre 2026, après la Phase 2)
+
+**Méthode** : relecture de la navigation et des écrans du parcours principal dans leur état actuel (après `7354063`), toujours **sans exécution** : rien n'a été lancé sur un appareil. Les constats viennent du code ; la géométrie des boutons est calculée à partir des styles.
+
+**Vérifié** : `npm run lint` sans erreur (86 avertissements, autant qu'avant), `npm test` 78 sur 78 (dont 5 nouveaux tests de parcours dans `src/__tests__/ux-passe2.test.js`), `npm run check:bundle` OK.
+
+**Impact API** : aucun.
+
+### Constats et corrections
+
+| # | Gravité | Problème (preuve avant correction) | Impact client | Statut |
+|---|---|---|---|---|
+| P1 | **Bloquant** | Fiche restaurant : l'en-tête compact (`DetailRestaurantScreen.js`, `Animated.View` en `zIndex: 100`, opacité 0 en haut de page) recouvre les boutons de la photo et capte leurs appuis. Son cœur se trouve exactement sur « Partager », son titre sur le cœur de la photo | « Partager » met le restaurant en favori (ou l'en retire) ; le cœur de la photo ne répond pas. B4 n'était donc corrigé qu'en apparence | **Résolu** `f788fef` : `pointerEvents` et accessibilité désactivés tant qu'il est invisible |
+| P2 | Majeur | Connexion et OTP : `navigation.replace('Main')` laisse la pile `[Onboarding1, 2, 3, Main]` ou `[Connexion, Inscription, Main]` | Le retour Android depuis l'accueil ramène à l'onboarding ou au formulaire d'inscription rempli | **Résolu** `f565a9b` : la pile entière est remplacée |
+| P3 | Majeur | Paiement réussi : `replace('Main')` laisse `[Main, Panier, Adresse, Main]` | Retour depuis la liste des commandes : un tunnel au panier vide (même défaut que B2, côté succès) ; le client doit ensuite chercher sa commande | **Résolu** `f565a9b` : la pile devient `[Main, Suivi]` |
+| P4 | Majeur | `MainTabs.js` : aucun `BackHandler` | Le retour Android ferme l'app depuis n'importe quel onglet | **Résolu** `f565a9b` : retour à l'Accueil, puis fermeture |
+| P5 | Majeur | `BottomNavBar.js` : `height: 91` qui inclut la marge du bas. Avec les 3 boutons de navigation Android (environ 48 px), il reste environ 35 px pour 59 px de contenu | Icônes et libellés des onglets rognés sur beaucoup d'Android d'entrée de gamme (à confirmer sur appareil) | **Résolu** `f565a9b` |
+| P6 | Majeur | `SuiviScreen.js` : la barre d'onglets du Suivi envoie chaque onglet vers Commandes | « Accueil » ou « Profil » ouvrent Commandes | **Résolu** `f565a9b` |
+| P7 | Majeur | `TopBar.js` : retour de 16 × 16 px, panier de 24 × 24 px (barre partagée par Panier, Commandes, Suivi…) | Le retour est manqué une fois sur deux au pouce | **Résolu** `f788fef` (zones de 44 px et 48 px, sans changer le dessin) |
+| P8 | Mineur | Boutons sans nom pour le lecteur d'écran : retour et partage des fiches, cœurs et filtres de l'accueil | TalkBack annonce seulement « bouton » | **Résolu** `f788fef` |
+| P9 | Mineur | Récap : « Livraison estimée dans {time} » affiche la durée de **préparation** | Le client attend son repas trop tôt | **Résolu** `f788fef` : « Préparation estimée : … » |
+| P10 | Mineur | Panier : ligne « Frais de service : 0 FCFA » ; aucun chemin vers le menu depuis le panier | Inquiétude sur un frais caché ; pour ajouter un plat, il faut repasser par l'accueil | **Résolu** `f788fef` |
+| P11 | Mineur | Commandes : « 20 commandes passées » alors que d'autres pages existent ; boutons « Recommander », « Détails » et filtres de 32 à 40 px | Compte faux ; taps manqués | **Résolu** `f788fef` |
+| m8 | Mineur | Reconnexion après expiration : retour à l'accueil | Le client perd l'écran où il était | **Résolu** `f565a9b` : seulement si c'est le même compte, et jamais vers un écran de connexion |
+
+### Décisions prises sans toi (modifiables)
+
+- **Après un paiement réussi, le Suivi s'ouvre**, et non plus la liste des commandes : c'est la question que le client se pose (« où en est ma commande ? »), et l'écran Suivi sert aussi de reçu.
+- **Retour Android sur un onglet → Accueil**, comme dans la plupart des apps Android ; depuis l'accueil, l'app se ferme.
+- **Reprise après expiration** : seulement pour le même compte. Un autre numéro ouvre l'accueil, car la pile du compte précédent pourrait montrer sa commande.
+- **Bouton retour de l'en-tête du Suivi** : il mène toujours aux Commandes, même quand le Suivi a été ouvert depuis le bandeau de l'accueil (le retour Android, lui, revient à l'accueil). C'est cohérent avec le reste de l'app, donc gardé.
+
+### Reste à trancher par toi
+
+1. **Bandeau MALAW15 sur chaque fiche restaurant.** Il annonce « -15 % sur votre 1ère commande ». Or le code en base est « utilisable une fois par client », sans condition de première commande, et le bandeau reste affiché à un client qui l'a déjà utilisé. Trois options :
+   - le garder, avec le texte « -15 % sur une commande » ;
+   - ne l'afficher qu'aux clients sans commande, ce qui demande au serveur de dire si le code est encore utilisable (**Impact API** : `GET /coupons/MALAW15/eligibility` ou un champ sur le profil) ;
+   - le retirer.
+2. **m6, texte système agrandi** : toujours à observer sur un vrai téléphone (parcours 15) avant de corriger.
+
+### Non traité (hors du périmètre UX ou refonte)
+
+- Les onglets sont démontés à chaque changement : chaque retour sur un onglet recharge sa liste et perd la position de défilement. Les garder montés serait une refonte de `MainTabs`, à décider ensemble si les tests sur appareil montrent une gêne en 3G.

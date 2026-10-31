@@ -72,6 +72,9 @@ export default function RecapCommandeScreen({ navigation }) {
       navigation.replace('Paiement', {
         orderId: order.id,
         paymentUrl: order.paymentUrl ?? null,
+        // Le retour arrière y est intercepté : la pile en dessous est un
+        // tunnel au panier déjà vidé.
+        fromCheckout: true,
       });
       return;
     }

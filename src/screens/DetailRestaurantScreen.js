@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Dimensions, Share, Image,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,6 +35,10 @@ const TAGS = ['Tout', 'Plats', 'Fast-food', 'Grillades', 'Entrées', 'Desserts',
 // bandeau n'en annonce donc aucune.
 const PROMO_CODE = 'MALAW15';
 
+// Boutons de quantité de 32 px : la zone de tap est élargie à 48 px, la
+// taille recommandée pour un pouce sur un petit écran.
+const QTY_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
 export default function DetailRestaurantScreen({ navigation, route }) {
   const tr = useTr();
   const C = useColors();
@@ -53,7 +58,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   const [menuLoading, setMenuLoading] = useState(true);
   const [menuError, setMenuError] = useState(null);
   const [activeTag, setActiveTag] = useState('Tout');
-  const { restaurant: cartResto, items: cartItems, addItem, updateQty, removeItem } = useCart();
+  const { restaurant: cartResto, items: cartItems, addItem, updateQty, removeItem, setPromoDraft } = useCart();
   // Favori : état réel chargé au montage, basculé de façon optimiste.
   const [liked, setLiked] = useState(false);
   const [likePending, setLikePending] = useState(false);
@@ -61,7 +66,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   // État d'ouverture réel : horaires de l'établissement s'ils existent, sinon
   // son drapeau isOpen. Null tant que la requête n'a pas répondu.
   const opening = describeOpening(hours) ?? (
-    info.raw?.isOpen != null ? { open: info.raw.isOpen, text: info.raw.isOpen ? 'Ouvert' : tr('Fermé') } : null
+    info.raw?.isOpen != null ? { open: info.raw.isOpen, text: info.raw.isOpen ? tr('Ouvert') : tr('Fermé') } : null
   );
 
   // Restaurant transmis à l'écran d'un plat : `opening` est plus fiable que
@@ -128,9 +133,9 @@ export default function DetailRestaurantScreen({ navigation, route }) {
     if (likePending || !info.id) return;
     if (!(await hasSession())) {
       Alert.alert(
-        'Favoris',
+        tr('Favoris'),
         tr('Connectez-vous pour enregistrer vos restaurants préférés.'),
-        [{ text: tr('Plus tard'), style: 'cancel' }, { text: 'Se connecter', onPress: () => navigation.navigate('Connexion') }],
+        [{ text: tr('Plus tard'), style: 'cancel' }, { text: tr('Se connecter'), onPress: () => navigation.navigate('Connexion') }],
       );
       return;
     }
@@ -141,7 +146,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
       await toggleFavorite(info.id, etait);
     } catch (e) {
       setLiked(etait);
-      Alert.alert('Favoris', e?.message ?? 'Action impossible.', [{ text: 'OK' }]);
+      Alert.alert(tr('Favoris'), e?.message ?? tr('Action impossible.'), [{ text: 'OK' }]);
     } finally {
       setLikePending(false);
     }
@@ -219,7 +224,13 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           <Ionicons name="arrow-back" size={20} color={C.white} />
         </TouchableOpacity>
         <Text style={S.stickyTitle}>{info.name}</Text>
-        <TouchableOpacity onPress={() => setLiked(!liked)} style={S.stickyActionBtn}>
+        <TouchableOpacity
+          onPress={basculerFavori}
+          disabled={likePending}
+          style={S.stickyActionBtn}
+          accessibilityRole="button"
+          accessibilityLabel={liked ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
+        >
           <Ionicons name={liked ? 'heart' : 'heart-outline'} size={20} color={liked ? '#EF4444' : C.white} />
         </TouchableOpacity>
       </Animated.View>
@@ -246,7 +257,15 @@ export default function DetailRestaurantScreen({ navigation, route }) {
               <Ionicons name="arrow-back" size={18} color={C.charcoal} />
             </TouchableOpacity>
             <View style={S.heroActionRight}>
-              <TouchableOpacity style={S.heroActionBtn} onPress={() => setLiked(!liked)}>
+              {/* Le cœur ne changeait que l'affichage local : le favori n'était
+                  jamais enregistré et disparaissait à la visite suivante. */}
+              <TouchableOpacity
+                style={S.heroActionBtn}
+                onPress={basculerFavori}
+                disabled={likePending}
+                accessibilityRole="button"
+                accessibilityLabel={liked ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
+              >
                 <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? '#EF4444' : C.charcoal} />
               </TouchableOpacity>
               <TouchableOpacity style={S.heroActionBtn} onPress={() => Share.share({ message: tr('Découvrez {name} sur Malaw : {link}', { name: info.name, link: restaurantShareLink(info.id) }) })}>
@@ -275,8 +294,8 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           {/* Stats row */}
           <View style={S.statsRow}>
             {[
-              { icon: 'time-outline', label: info.time, sub: 'Livraison' },
-              { icon: 'bicycle-outline', label: info.deliveryFee > 0 ? `${info.deliveryFee.toLocaleString()} FCFA` : 'Gratuite', sub: 'Frais livr.' },
+              { icon: 'time-outline', label: info.time, sub: tr('Préparation') },
+              { icon: 'bicycle-outline', label: info.deliveryFee > 0 ? `${info.deliveryFee.toLocaleString()} FCFA` : tr('Gratuite'), sub: tr('Frais de livraison') },
             ].map((s, i) => (
               <View key={i} style={S.statItem}>
                 <Ionicons name={s.icon} size={18} color={C.darkGreen} />
@@ -310,29 +329,31 @@ export default function DetailRestaurantScreen({ navigation, route }) {
             </View>
           )}
 
-          {/* Tags */}
-          <View style={S.tagsRow}>
-            {[
-              { icon: 'leaf-outline', label: 'Halal' },
-              { icon: 'cube-outline', label: 'Emballage éco' },
-              { icon: 'flash-outline', label: 'Livraison express' },
-            ].map(t => (
-              <View key={t.label} style={S.tag}>
-                <Ionicons name={t.icon} size={13} color={C.charcoal} />
-                <Text style={S.tagText}>{t.label}</Text>
-              </View>
-            ))}
-          </View>
+          {/* Les badges « Halal », « Emballage éco », « Livraison express »
+              s'affichaient sur tous les restaurants sans aucune donnée
+              derrière : retirés. */}
         </View>
 
-        {/* Promo banner */}
+        {/* Promo — le code existe bien en base, sans date de fin. « Utiliser »
+            le pose dans le champ du panier : il était annoncé « appliqué
+            automatiquement », ce qui était faux. */}
         <View style={S.promoBanner}>
           <Ionicons name="pricetag-outline" size={22} color={C.darkGreen} />
           <View style={S.promoBannerText}>
             <Text style={S.promoBannerTitle}>{tr('-15% sur votre 1ère commande')}</Text>
-            <Text style={S.promoBannerSub}>{tr('Code : MALAW15 · Expire dans 2j')}</Text>
+            <Text style={S.promoBannerSub}>{tr('Code : {code}', { code: PROMO_CODE })}</Text>
           </View>
-          <TouchableOpacity style={S.promoBannerBtn} onPress={() => Alert.alert(tr('Code promo'), tr('Le code MALAW15 sera appliqué automatiquement à votre prochaine commande.'), [{ text: tr('Super !') }])}>
+          <TouchableOpacity
+            style={S.promoBannerBtn}
+            onPress={() => {
+              setPromoDraft(PROMO_CODE);
+              Alert.alert(
+                tr('Code promo'),
+                tr('Le code {code} sera prêt dans votre panier : il vous suffira de l’appliquer.', { code: PROMO_CODE }),
+                [{ text: 'OK' }],
+              );
+            }}
+          >
             <Text style={S.promoBannerBtnText}>{tr('Utiliser')}</Text>
           </TouchableOpacity>
         </View>
@@ -346,8 +367,35 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           ))}
         </ScrollView>
 
-        {/* Popular items highlight */}
-        {activeTag === 'Tout' && (
+        {/* Menu : chargement, erreur avec réessai, menu vide. Ces trois états
+            étaient calculés mais jamais affichés : en réseau faible, la fiche
+            restait sans aucun plat, sans explication ni moyen de recharger. */}
+        {menuLoading && menuItems.length === 0 ? (
+          <View style={S.menuState}>
+            <ActivityIndicator color={C.darkGreen} />
+            <Text style={S.menuStateText}>{tr('Chargement du menu…')}</Text>
+          </View>
+        ) : menuError && menuItems.length === 0 ? (
+          <View style={S.menuState}>
+            <Ionicons name="cloud-offline-outline" size={36} color={C.placeholder} />
+            <Text style={S.menuStateText}>{menuError}</Text>
+            <TouchableOpacity
+              style={S.menuRetryBtn}
+              onPress={() => setReloadKey((k) => k + 1)}
+              accessibilityRole="button"
+            >
+              <Text style={S.menuRetryText}>{tr('Réessayer')}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : menuItems.length === 0 ? (
+          <View style={S.menuState}>
+            <Ionicons name="restaurant-outline" size={36} color={C.placeholder} />
+            <Text style={S.menuStateText}>{tr("Ce restaurant n'a pas encore de plats en ligne.")}</Text>
+          </View>
+        ) : null}
+
+        {/* Popular items highlight — seulement s'il y a des plats mis en avant */}
+        {activeTag === 'Tout' && menuItems.some((i) => i.popular) && (
           <View style={S.section}>
             <View style={S.sectionTitleRow}>
               <Ionicons name="star-outline" size={17} color={C.darkGreen} />
@@ -372,8 +420,9 @@ export default function DetailRestaurantScreen({ navigation, route }) {
         )}
 
         {/* Menu list */}
+        {menuItems.length > 0 && (
         <View style={S.section}>
-          <Text style={S.sectionTitle}>{activeTag === 'Tout' ? 'Tous les plats' : activeTag}</Text>
+          <Text style={S.sectionTitle}>{activeTag === 'Tout' ? tr('Tous les plats') : activeTag}</Text>
           {filtered.map(item => (
             <TouchableOpacity key={item.id} style={S.menuItem} onPress={() => navigation.navigate('DetailPlat', { item, restaurant: restaurantForDish })}>
               <View style={S.menuItemImageBg}>
@@ -397,14 +446,26 @@ export default function DetailRestaurantScreen({ navigation, route }) {
                   </View>
                   <View style={S.qtyControl}>
                     {qtyOf(item.id) > 0 && (
-                      <TouchableOpacity style={S.qtyBtn} onPress={() => removeFromCart(item)}>
+                      <TouchableOpacity
+                        style={S.qtyBtn}
+                        onPress={() => removeFromCart(item)}
+                        hitSlop={QTY_HIT_SLOP}
+                        accessibilityRole="button"
+                        accessibilityLabel={tr('Retirer un {name}', { name: item.name })}
+                      >
                         <Text style={S.qtyBtnText}>−</Text>
                       </TouchableOpacity>
                     )}
                     {qtyOf(item.id) > 0 && (
                       <Text style={S.qtyValue}>{qtyOf(item.id)}</Text>
                     )}
-                    <TouchableOpacity style={[S.qtyBtn, S.qtyBtnAdd]} onPress={() => addToCart(item)}>
+                    <TouchableOpacity
+                      style={[S.qtyBtn, S.qtyBtnAdd]}
+                      onPress={() => addToCart(item)}
+                      hitSlop={QTY_HIT_SLOP}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('Ajouter un {name}', { name: item.name })}
+                    >
                       <Text style={[S.qtyBtnText, { color: C.white }]}>+</Text>
                     </TouchableOpacity>
                   </View>
@@ -413,6 +474,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
             </TouchableOpacity>
           ))}
         </View>
+        )}
 
       </Animated.ScrollView>
 
@@ -533,8 +595,12 @@ const styles = (C) => StyleSheet.create({
   menuItemTimeRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
   menuItemTime: { fontSize: 10, fontFamily: Fonts.manrope.regular, color: C.placeholder },
   qtyControl: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  menuState: { alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 40, paddingHorizontal: 24 },
+  menuStateText: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.placeholder, textAlign: 'center', lineHeight: 21 },
+  menuRetryBtn: { minHeight: 46, paddingHorizontal: 24, borderRadius: 100, backgroundColor: C.darkGreen, justifyContent: 'center', alignItems: 'center' },
+  menuRetryText: { color: C.white, fontSize: 14, fontFamily: Fonts.manrope.bold },
   qtyBtn: {
-    width: 28, height: 28, borderRadius: 14,
+    width: 32, height: 32, borderRadius: 16,
     backgroundColor: C.offWhite, justifyContent: 'center', alignItems: 'center',
     borderWidth: 1, borderColor: C.mediumGray,
   },

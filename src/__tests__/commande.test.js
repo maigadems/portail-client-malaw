@@ -71,6 +71,7 @@ it('retrouve la commande déjà créée sur un rejeu idempotent et mène au paie
     expect(navigation.replace).toHaveBeenCalledWith('Paiement', {
       orderId: 'ord_42',
       paymentUrl: 'https://pay.example/ord_42',
+      fromCheckout: true,
     }), { timeout: 8000 });
   expect(mockTrackOrder).toHaveBeenCalledWith(createdOrder);
   // La requête portait bien une clé d'idempotence.

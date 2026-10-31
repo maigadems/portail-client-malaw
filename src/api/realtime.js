@@ -1,6 +1,6 @@
 import { io } from 'socket.io-client';
 import { API_URL, api, getToken } from './client';
-import { onSessionCleared } from './sessionEvents';
+import { onSessionCleared, onSessionExpired } from './sessionEvents';
 
 /**
  * Temps réel (WebSocket) — le backend pousse sur la room d'une commande à la
@@ -89,6 +89,7 @@ export function closeRealtime() {
 // Toute fin de session (déconnexion, expiration) ferme le canal, y compris
 // quand elle ne passe pas par logout().
 onSessionCleared(closeRealtime);
+onSessionExpired(closeRealtime);
 
 /**
  * S'abonne à une commande.

@@ -167,9 +167,28 @@ describe('rafraîchissement du jeton', () => {
 
     expect(err.kind).toBe('session');
     expect(expired).toHaveBeenCalledTimes(1);
-    expect(cleared).toHaveBeenCalledTimes(1);
     expect(mockSecure.has('malaw.token')).toBe(false);
-    // Le panier appartient au compte : il part avec la session.
+    // Expiration ≠ déconnexion : le client qui se reconnecte retrouve son
+    // panier (il le perdait en plein tunnel de commande).
+    expect(cleared).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem('@malaw/cart')).toBe('{"items":[1]}');
+  });
+
+  it('vide le panier du compte précédent quand un autre compte se connecte', async () => {
+    await client.saveSession({ token: 'a', refreshToken: 'r', user: { id: 'u1' } });
+    await AsyncStorage.setItem('@malaw/cart', '{"items":[1]}');
+    const cleared = jest.fn();
+    const off = onSessionCleared(cleared);
+
+    // Même compte qui se reconnecte : panier intact.
+    await client.saveSession({ token: 'b', refreshToken: 'r2', user: { id: 'u1' } });
+    expect(cleared).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem('@malaw/cart')).not.toBeNull();
+
+    // Autre compte : le panier du précédent disparaît.
+    await client.saveSession({ token: 'c', refreshToken: 'r3', user: { id: 'u2' } });
+    off();
+    expect(cleared).toHaveBeenCalledTimes(1);
     expect(await AsyncStorage.getItem('@malaw/cart')).toBeNull();
   });
 

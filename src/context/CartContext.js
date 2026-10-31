@@ -27,6 +27,9 @@ export function CartProvider({ children }) {
   const [coupon, setCoupon] = useState(null); // { code, discountAmount }
   const [notes, setNotes] = useState('');
   const [lastOrder, setLastOrder] = useState(null); // dernière commande créée
+  // Code promo choisi ailleurs (bandeau d'une fiche restaurant) : le panier
+  // pré-remplit son champ avec, le client n'a plus qu'à appliquer.
+  const [promoDraft, setPromoDraft] = useState('');
 
   // Tant que la relecture du disque n'a pas eu lieu, on n'écrit pas : sinon
   // le premier rendu (panier vide) écraserait le panier enregistré.
@@ -62,6 +65,7 @@ export function CartProvider({ children }) {
     setCoupon(null);
     setNotes('');
     setLastOrder(null);
+    setPromoDraft('');
   }), []);
 
   useEffect(() => {
@@ -161,10 +165,10 @@ export function CartProvider({ children }) {
   return (
     <CartContext.Provider
       value={{
-        restaurant, items, address, payment, coupon, notes, lastOrder,
+        restaurant, items, address, payment, coupon, notes, lastOrder, promoDraft,
         subtotal, deliveryFee, discount, total, itemCount,
         addItem, addItems, updateQty, removeItem, clearCart,
-        setAddress, setPayment, setCoupon, setNotes, setLastOrder,
+        setAddress, setPayment, setCoupon, setNotes, setLastOrder, setPromoDraft,
       }}
     >
       {children}

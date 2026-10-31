@@ -49,8 +49,31 @@ export default function OTPScreen({ navigation, route }) {
     ]).start();
   };
 
+  /**
+   * Code complet arrivé d'un coup : collé, ou proposé par le clavier
+   * (auto-remplissage). Il était rejeté — seule une saisie d'un chiffre
+   * passait — et le client devait recopier les 6 chiffres un à un.
+   */
+  const fillFrom = (digits, startIdx = 0) => {
+    const next = [...otp];
+    for (let i = 0; i < digits.length && startIdx + i < OTP_LENGTH; i += 1) {
+      next[startIdx + i] = digits[i];
+    }
+    setOtp(next);
+    setError('');
+    const lastFilled = Math.min(startIdx + digits.length, OTP_LENGTH) - 1;
+    inputs.current[Math.min(lastFilled + 1, OTP_LENGTH - 1)]?.focus();
+    if (next.every((d) => d !== '')) handleVerify(next.join(''));
+  };
+
   const handleChange = (val, idx) => {
-    if (!/^\d?$/.test(val)) return;
+    const digits = val.replace(/\D/g, '');
+    if (digits.length > 1) {
+      fillFrom(digits.slice(0, OTP_LENGTH), digits.length >= OTP_LENGTH ? 0 : idx);
+      return;
+    }
+    if (val !== '' && digits === '') return;
+    val = digits;
     const next = [...otp];
     next[idx] = val;
     setOtp(next);
@@ -147,8 +170,18 @@ export default function OTPScreen({ navigation, route }) {
             {a.otpSubtitle.replace('{n}', OTP_LENGTH)}{'\n'}
             <Text style={S.phoneHighlight}>{phone}</Text>
           </Text>
+          {/* L'envoi réel du code (SMS / WhatsApp) n'est pas encore branché :
+              le serveur renvoie un code de test, affiché ici et utilisable
+              d'un tap. Disparaît de lui-même quand l'envoi réel est actif. */}
           {devOtp ? (
-            <Text style={S.devOtpHint}>{a.otpDevHint} {devOtp}</Text>
+            <TouchableOpacity
+              style={S.devOtpBox}
+              onPress={() => fillFrom(String(devOtp).slice(0, OTP_LENGTH), 0)}
+              accessibilityRole="button"
+            >
+              <Text style={S.devOtpHint}>{a.otpDevHint} {devOtp}</Text>
+              <Text style={S.devOtpAction}>{a.otpDevUse}</Text>
+            </TouchableOpacity>
           ) : null}
 
           {/* OTP inputs */}
@@ -166,7 +199,9 @@ export default function OTPScreen({ navigation, route }) {
                 value={digit}
                 onChangeText={v => handleChange(v, idx)}
                 keyboardType="number-pad"
-                maxLength={1}
+                // Plus d'un caractère accepté : un code collé ou proposé par le
+                // clavier arrive entier, et `handleChange` le répartit.
+                maxLength={OTP_LENGTH}
                 autoFocus={idx === 0}
                 selectTextOnFocus
                 autoComplete={idx === 0 ? 'sms-otp' : 'off'}
@@ -255,7 +290,9 @@ const styles = (C) => StyleSheet.create({
   title: { fontSize: 28, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, textAlign: 'center' },
   subtitle: { fontSize: 15, fontFamily: Fonts.manrope.regular, color: C.darkGray, textAlign: 'center', lineHeight: 24 },
   phoneHighlight: { fontFamily: Fonts.manrope.bold, color: C.darkGreen },
+  devOtpBox: { alignItems: 'center', gap: 2, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: C.gold, minHeight: 44, justifyContent: 'center' },
   devOtpHint: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.gold },
+  devOtpAction: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.darkGreen, textDecorationLine: 'underline' },
   otpRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   otpCell: {
     width: 48, height: 60, borderRadius: 14,

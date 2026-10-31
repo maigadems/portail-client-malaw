@@ -45,6 +45,12 @@ const USER_KEY = '@malaw/user';
 
 /** Clés locales propres à un compte, effacées à la déconnexion. */
 const ACCOUNT_SCOPED_KEYS = ['@malaw/cart', '@malaw/activeOrderId', '@malaw/pushToken'];
+/**
+ * Identifiant du dernier compte connecté. Survit à l'expiration de session :
+ * à la reconnexion, on sait si c'est le même client (son panier l'attend) ou
+ * un autre (le panier du précédent doit disparaître).
+ */
+const LAST_USER_KEY = '@malaw/lastUserId';
 
 // SecureStore n'existe pas sur le web : on y retombe sur AsyncStorage.
 const secure = Platform.OS === 'web'
@@ -85,7 +91,40 @@ export async function saveSession({ token, refreshToken, user }) {
     memRefresh = refreshToken;
     await secure.set(REFRESH_KEY, refreshToken);
   }
-  if (user) await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
+  if (user) {
+    await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
+    if (user.id) await rememberUser(user.id);
+  }
+}
+
+/**
+ * Un autre compte se connecte sur ce téléphone : le panier et la commande
+ * suivie du précédent ne doivent pas lui être présentés. Le même compte qui
+ * se reconnecte (après une expiration) retrouve, lui, son panier intact.
+ */
+async function rememberUser(userId) {
+  const previous = await AsyncStorage.getItem(LAST_USER_KEY).catch(() => null);
+  if (previous && previous !== userId) {
+    await AsyncStorage.multiRemove(ACCOUNT_SCOPED_KEYS).catch(() => {});
+    emitSessionCleared();
+  }
+  if (previous !== userId) await AsyncStorage.setItem(LAST_USER_KEY, userId).catch(() => {});
+}
+
+/**
+ * Session expirée (refus du jeton de rafraîchissement) : seuls les jetons et
+ * le profil partent. Le panier et la commande suivie restent : le client qui
+ * se reconnecte reprend là où il en était — auparavant il perdait tout son
+ * panier en plein tunnel de commande.
+ */
+async function expireSession() {
+  memToken = null;
+  memRefresh = null;
+  await Promise.all([
+    secure.remove(TOKEN_KEY).catch(() => {}),
+    secure.remove(REFRESH_KEY).catch(() => {}),
+  ]);
+  await AsyncStorage.multiRemove([LEGACY_TOKEN_KEY, LEGACY_REFRESH_KEY, USER_KEY]).catch(() => {});
 }
 
 export async function getToken() {
@@ -104,9 +143,10 @@ export async function getStoredUser() {
 }
 
 /**
- * Efface la session ET tout ce qui appartient au compte sur l'appareil
- * (panier, commande suivie, jeton push). Sans cela, un second compte
- * connecté sur le même téléphone héritait du panier du premier.
+ * Déconnexion volontaire : efface la session ET tout ce qui appartient au
+ * compte sur l'appareil (panier, commande suivie, jeton push). Sans cela, un
+ * second compte connecté sur le même téléphone héritait du panier du premier.
+ * (L'expiration de session passe par `expireSession`, qui garde le panier.)
  */
 export async function clearSession() {
   memToken = null;
@@ -122,6 +162,7 @@ export async function clearSession() {
     LEGACY_TOKEN_KEY,
     LEGACY_REFRESH_KEY,
     USER_KEY,
+    LAST_USER_KEY,
     ...ACCOUNT_SCOPED_KEYS,
     '@malaw/simulatedAccount',
     '@malaw/simulatedAddresses',
@@ -306,8 +347,8 @@ export async function api(path, options = {}) {
     } catch (refreshError) {
       if (isDefinitiveRefreshFailure(refreshError)) {
         // La session est réellement perdue : invite de reconnexion claire
-        // plutôt qu'un échec muet sur chaque écran.
-        await clearSession();
+        // plutôt qu'un échec muet sur chaque écran. Le panier est conservé.
+        await expireSession();
         emitSessionExpired();
         throw new ApiError(messageFor({ kind: 'session' }), 401, null, { kind: 'session' });
       }

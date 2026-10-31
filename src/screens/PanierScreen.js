@@ -17,7 +17,7 @@ export default function PanierScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const cart = useCart();
   const { restaurant, items, coupon, subtotal, deliveryFee, discount, total, updateQty } = cart;
-  const [promoCode, setPromoCode] = useState(coupon?.code ?? '');
+  const [promoCode, setPromoCode] = useState(coupon?.code ?? cart.promoDraft ?? '');
   const [promoError, setPromoError] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
 

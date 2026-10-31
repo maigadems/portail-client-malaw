@@ -90,9 +90,19 @@ export default function PaiementScreen({ navigation, route }) {
 
   const setLastOrder = cart.setLastOrder;
 
+  // Ouvert à la fin du tunnel (depuis le Récap) : la pile en dessous contient
+  // le panier, l'adresse et le moyen de paiement, panier déjà vidé. Un retour
+  // arrière y ramènerait le client devant un tunnel vide alors que sa
+  // commande existe déjà. Ouvert depuis le Suivi ou le détail d'une commande,
+  // le retour normal convient.
+  const fromCheckout = !!route?.params?.fromCheckout;
+  // Sortie voulue (paiement confirmé, « Payer plus tard ») : ne pas l'intercepter.
+  const allowLeave = useRef(false);
+
   /** Opens the orders list after payment. */
   const goToOrders = useCallback((order) => {
     if (order) setLastOrder(order);
+    allowLeave.current = true;
     navigation.replace('Main', { initialTab: 'Commandes' });
   }, [navigation, setLastOrder]);
 
@@ -200,16 +210,29 @@ export default function PaiementScreen({ navigation, route }) {
   };
 
   /** Quitter sans payer : la commande survit, on explique où la retrouver. */
-  const handleAbandon = () => {
+  const handleAbandon = useCallback(() => {
     Alert.alert(
       pay.abandonTitle,
       pay.abandonMsg,
       [
         { text: pay.abandonContinue, style: 'cancel' },
-        { text: pay.abandonLeave, style: 'destructive', onPress: () => navigation.replace('Main') },
+        // Vers l'onglet Commandes, où la commande en attente se retrouve et
+        // se paie depuis le suivi.
+        { text: pay.abandonLeave, style: 'destructive', onPress: () => goToOrders(null) },
       ],
     );
-  };
+  }, [pay, goToOrders]);
+
+  // Bouton retour Android (et geste) en sortie de tunnel : même choix que
+  // « Payer plus tard » au lieu de revenir sur un tunnel au panier vide.
+  useEffect(() => {
+    if (!fromCheckout) return undefined;
+    return navigation.addListener('beforeRemove', (e) => {
+      if (allowLeave.current) return;
+      e.preventDefault();
+      handleAbandon();
+    });
+  }, [navigation, fromCheckout, handleAbandon]);
 
   // Paiement simulé : le serveur renvoie l'adresse factice du prestataire
   // « bouché » tant que l'API de paiement n'est pas disponible.

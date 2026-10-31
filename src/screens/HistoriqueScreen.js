@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, FlatList, TouchableOpacity, Activit
 import { useFocusEffect } from '@react-navigation/native';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
-import { useLang } from '../context/LanguageContext';
+import { useLang, useTr } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
 import { listMyOrders } from '../api/orders';
 import { orderDisplayStatus, isOrderTrackable } from '../api/tracking';
@@ -20,6 +20,7 @@ const PAGE_SIZE = 20;
 export default function CommandesScreen({ navigation }) {
   const C = useColors();
   const { t } = useLang();
+  const tr = useTr();
   const o = t.orders;
   const cart = useCart();
   // `addItem` lit `items`/`restaurant` depuis la fermeture de son rendu :
@@ -151,20 +152,40 @@ export default function CommandesScreen({ navigation }) {
         return;
       }
 
-      // Ajout groupé : poser les articles un par un ne conserverait que le
-      // dernier, chaque appel repartant de l'état du rendu courant.
-      cartRef.current.addItems(card, toAdd);
+      const apply = () => {
+        // Ajout groupé : poser les articles un par un ne conserverait que le
+        // dernier, chaque appel repartant de l'état du rendu courant.
+        cartRef.current.addItems(card, toAdd);
 
-      const changes = [];
-      if (unavailable.length) changes.push(o.reorderUnavailable.replace('{items}', unavailable.join(', ')));
-      if (repriced.length) changes.push(o.reorderRepriced.replace('{items}', repriced.join(' ; ')));
+        const changes = [];
+        if (unavailable.length) changes.push(o.reorderUnavailable.replace('{items}', unavailable.join(', ')));
+        if (repriced.length) changes.push(o.reorderRepriced.replace('{items}', repriced.join(' ; ')));
 
-      if (changes.length) {
-        Alert.alert(o.reorder, changes.join('\n'), [
-          { text: o.reorderViewCart, onPress: () => navigation.navigate('Panier') },
-        ]);
+        if (changes.length) {
+          Alert.alert(o.reorder, changes.join('\n'), [
+            { text: o.reorderViewCart, onPress: () => navigation.navigate('Panier') },
+          ]);
+        } else {
+          navigation.navigate('Panier');
+        }
+      };
+
+      // Un panier en cours n'est jamais écrasé sans accord : « Recommander »
+      // le remplaçait en silence, et le client perdait sa sélection.
+      const current = cartRef.current;
+      if (current.items.length > 0) {
+        Alert.alert(
+          tr('Remplacer votre panier ?'),
+          tr('Votre panier actuel ({restaurant}) sera remplacé par cette commande.', {
+            restaurant: current.restaurant?.name ?? '',
+          }),
+          [
+            { text: tr('Garder mon panier'), style: 'cancel' },
+            { text: tr('Remplacer'), style: 'destructive', onPress: apply },
+          ],
+        );
       } else {
-        navigation.navigate('Panier');
+        apply();
       }
     } catch (e) {
       Alert.alert(o.reorder, e?.message ?? o.reorderError);

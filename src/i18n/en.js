@@ -183,6 +183,7 @@ export const EN = {
   'Préparation estimée': 'Estimated preparation',
 
   // Onboarding
+  'Malaw affiche les restaurants les plus proches de vous et estime vos livraisons.': 'Malaw shows the restaurants closest to you and estimates your deliveries.',
   'Le goût du pays': 'A taste of home',
   'Découvrez les meilleures saveurs locales, livrées chez vous': 'Discover the best local flavours, delivered to you',
   'Une sélection rigoureuse des meilleurs restaurants': 'A careful selection of the best restaurants',

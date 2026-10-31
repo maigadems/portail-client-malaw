@@ -19,6 +19,7 @@ import { getColors, Fonts } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import { useLang, useTr } from '../context/LanguageContext';
 import { SUPPORT_PHONE_LABEL, SUPPORT_TEL_URL, BUG_REPORT_URL } from '../constants/support';
+import Constants from 'expo-constants';
 import MalawLogo from '../components/MalawLogo';
 import { useUser, formatPhone } from '../hooks/useUser';
 import { logout, deleteAccount, PIN_LENGTH } from '../api/auth';
@@ -32,7 +33,9 @@ const LANGUAGES = [
   { id: 'en', label: 'English', flag: '🇬🇧' },
 ];
 
-const VERSION = '1.0.0 (build 42)';
+// Version réelle de l'app (app.config.js), et non un « build 42 » écrit en
+// dur : c'est elle que le support demandera pour diagnostiquer un problème.
+const VERSION = Constants.expoConfig?.version ?? '—';
 
 // Composants définis au niveau module (PAS dans le corps de l'écran) : sinon
 // ils seraient recréés à chaque render et tous les Switch seraient remontés,

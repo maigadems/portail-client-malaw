@@ -29,7 +29,7 @@ export default function Onboarding3Screen({ navigation }) {
     setAsking(true);
     try {
       await askLocationPermission(
-        'Malaw affiche les restaurants les plus proches de vous et estime vos livraisons.',
+        tr('Malaw affiche les restaurants les plus proches de vous et estime vos livraisons.'),
       );
     } finally {
       setAsking(false);

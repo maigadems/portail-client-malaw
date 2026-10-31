@@ -1,10 +1,9 @@
 import { api } from './client';
 
 /**
- * Commandes et codes promo.
+ * Commandes.
  *
- * Tout passe par l'API authentifiée : POST /coupons/validate,
- * POST /orders (avec Idempotency-Key),
+ * Tout passe par l'API authentifiée : POST /orders (avec Idempotency-Key),
  * GET /orders/:id, PATCH /orders/:id/cancel.
  *
  * L'ancien mode « simulation », qui fabriquait des commandes en local, a été
@@ -13,15 +12,6 @@ import { api } from './client';
 
 // Les adresses vivent dans api/addresses.js : une seconde implémentation ici
 // réutilisait toute adresse de même libellé, coordonnées comprises.
-
-// ---------- Codes promo ----------
-
-export async function validateCoupon(code, itemsTotal) {
-  return api('/coupons/validate', {
-    method: 'POST',
-    body: { code: code.trim().toUpperCase(), itemsTotal },
-  });
-}
 
 // ---------- Commandes ----------
 
@@ -42,7 +32,6 @@ export async function createOrder(cart, idempotencyKey) {
     deliveryAddressId: cart.address.id,
     paymentMethod: cart.payment.api,
     items: cart.items.map((i) => ({ menuItemId: i.id, quantity: i.qty })),
-    ...(cart.coupon ? { couponCode: cart.coupon.code } : {}),
     ...(notes ? { notes } : {}),
   };
 

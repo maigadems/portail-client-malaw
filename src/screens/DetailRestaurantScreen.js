@@ -30,11 +30,6 @@ const HEADER_HEIGHT = 280;
 // ajoutée à la suite.
 const TAGS = ['Tout', 'Plats', 'Fast-food', 'Grillades', 'Entrées', 'Desserts', 'Boissons'];
 
-// Code promo réellement enregistré en base (prisma/seed.ts) : -15 %,
-// plafonné, utilisable une fois par client. Il n'a pas de date de fin — le
-// bandeau n'en annonce donc aucune.
-const PROMO_CODE = 'MALAW15';
-
 // Boutons de quantité de 32 px : la zone de tap est élargie à 48 px, la
 // taille recommandée pour un pouce sur un petit écran.
 const QTY_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -60,7 +55,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   const [menuLoading, setMenuLoading] = useState(true);
   const [menuError, setMenuError] = useState(null);
   const [activeTag, setActiveTag] = useState('Tout');
-  const { restaurant: cartResto, items: cartItems, addItem, updateQty, removeItem, setPromoDraft } = useCart();
+  const { restaurant: cartResto, items: cartItems, addItem, updateQty, removeItem } = useCart();
   // Favori : état réel chargé au montage, basculé de façon optimiste.
   const [liked, setLiked] = useState(false);
   const [likePending, setLikePending] = useState(false);
@@ -369,32 +364,6 @@ export default function DetailRestaurantScreen({ navigation, route }) {
               derrière : retirés. */}
         </View>
 
-        {/* Promo — le code existe bien en base, sans date de fin. « Utiliser »
-            le pose dans le champ du panier : il était annoncé « appliqué
-            automatiquement », ce qui était faux. */}
-        <View style={S.promoBanner}>
-          <Ionicons name="pricetag-outline" size={22} color={C.darkGreen} />
-          <View style={S.promoBannerText}>
-            <Text style={S.promoBannerTitle}>{tr('-15% sur votre 1ère commande')}</Text>
-            <Text style={S.promoBannerSub}>{tr('Code : {code}', { code: PROMO_CODE })}</Text>
-          </View>
-          <TouchableOpacity
-            style={S.promoBannerBtn}
-            hitSlop={QTY_HIT_SLOP}
-            accessibilityRole="button"
-            onPress={() => {
-              setPromoDraft(PROMO_CODE);
-              Alert.alert(
-                tr('Code promo'),
-                tr('Le code {code} sera prêt dans votre panier : il vous suffira de l’appliquer.', { code: PROMO_CODE }),
-                [{ text: 'OK' }],
-              );
-            }}
-          >
-            <Text style={S.promoBannerBtnText}>{tr('Utiliser')}</Text>
-          </TouchableOpacity>
-        </View>
-
         {/* Category filter */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={S.tagsScroll} contentContainerStyle={S.tagsScrollContent}>
           {tags.map(tag => (
@@ -587,16 +556,6 @@ const styles = (C) => StyleSheet.create({
   tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.offWhite, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
   tagText: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
-  promoBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: C.darkGreen + '12', borderWidth: 1, borderColor: C.darkGreen + '30',
-    borderRadius: 16, margin: 16, padding: 14,
-  },
-  promoBannerText: { flex: 1, gap: 2 },
-  promoBannerTitle: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.darkGreen },
-  promoBannerSub: { fontSize: 11, fontFamily: Fonts.manrope.regular, color: C.darkGray },
-  promoBannerBtn: { backgroundColor: C.darkGreen, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 },
-  promoBannerBtnText: { color: C.white, fontSize: 12, fontFamily: Fonts.manrope.bold },
   tagsScroll: { marginVertical: 4 },
   tagsScrollContent: { paddingHorizontal: 16, gap: 8 },
   catTab: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 20, backgroundColor: C.lightGray, marginRight: 8 },

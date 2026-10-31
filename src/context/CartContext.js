@@ -24,12 +24,8 @@ export function CartProvider({ children }) {
   const [items, setItems] = useState([]); // [{ id: menuItemId, name, desc, price, qty, emoji, image, note? }]
   const [address, setAddress] = useState(null); // { id, label, line, detail? }
   const [payment, setPayment] = useState(null); // { id, api, label }
-  const [coupon, setCoupon] = useState(null); // { code, discountAmount }
   const [notes, setNotes] = useState('');
   const [lastOrder, setLastOrder] = useState(null); // dernière commande créée
-  // Code promo choisi ailleurs (bandeau d'une fiche restaurant) : le panier
-  // pré-remplit son champ avec, le client n'a plus qu'à appliquer.
-  const [promoDraft, setPromoDraft] = useState('');
 
   // Tant que la relecture du disque n'a pas eu lieu, on n'écrit pas : sinon
   // le premier rendu (panier vide) écraserait le panier enregistré.
@@ -62,16 +58,12 @@ export function CartProvider({ children }) {
     setRestaurant(null);
     setAddress(null);
     setPayment(null);
-    setCoupon(null);
     setNotes('');
     setLastOrder(null);
-    setPromoDraft('');
   }), []);
 
   useEffect(() => {
     if (!hydrated.current) return;
-    // Le coupon n'est volontairement pas conservé : il est revalidé par le
-    // serveur à la commande et peut avoir expiré entre-temps.
     const payload = JSON.stringify({ restaurant, items, notes });
     AsyncStorage.setItem(CART_KEY, payload).catch(() => {});
   }, [restaurant, items, notes]);
@@ -97,7 +89,6 @@ export function CartProvider({ children }) {
         : [...base, { ...item, qty }];
     });
     setRestaurant(resto);
-    if (!sameResto) setCoupon(null);
     return { conflict: false };
   };
 
@@ -125,9 +116,6 @@ export function CartProvider({ children }) {
       return next;
     });
     setRestaurant(resto);
-    // Le panier est reconstitué : un coupon appliqué au précédent n'a plus
-    // de raison d'être, et il serait de toute façon revalidé au serveur.
-    setCoupon(null);
   };
 
   /**
@@ -152,23 +140,22 @@ export function CartProvider({ children }) {
   const clearCart = () => {
     setItems([]);
     setRestaurant(null);
-    setCoupon(null);
     setNotes('');
   };
 
   const subtotal = useMemo(() => items.reduce((s, i) => s + i.price * i.qty, 0), [items]);
   const deliveryFee = restaurant?.deliveryFee ?? 0;
-  const discount = coupon?.discountAmount ?? 0;
-  const total = Math.max(0, subtotal + deliveryFee - discount);
+  // Aucun code promo pour l'instant : le total est le sous-total plus la livraison.
+  const total = subtotal + deliveryFee;
   const itemCount = useMemo(() => items.reduce((s, i) => s + i.qty, 0), [items]);
 
   return (
     <CartContext.Provider
       value={{
-        restaurant, items, address, payment, coupon, notes, lastOrder, promoDraft,
-        subtotal, deliveryFee, discount, total, itemCount,
+        restaurant, items, address, payment, notes, lastOrder,
+        subtotal, deliveryFee, total, itemCount,
         addItem, addItems, updateQty, removeItem, clearCart,
-        setAddress, setPayment, setCoupon, setNotes, setLastOrder, setPromoDraft,
+        setAddress, setPayment, setNotes, setLastOrder,
       }}
     >
       {children}

@@ -16,7 +16,7 @@ const RED = '#C0392B';
  * seulement au moment de la valider.
  *
  * À poser en dernier enfant du conteneur d'image (position absolue), pour
- * qu'il recouvre aussi les badges promo/tag.
+ * qu'il recouvre aussi les badges.
  */
 export default function ClosedOverlay({ label = 'FERMÉ', compact = false }) {
   return (

@@ -259,8 +259,6 @@ export default function ParametresScreen({ navigation }) {
             <>
               <RowSwitch Colors={Colors} icon="cube-outline" label={s.notifOrders} value={!!settings?.pushEnabled} onToggle={(v) => toggleSetting('pushEnabled', v)} />
               <View style={styles(Colors).rowDivider} />
-              <RowSwitch Colors={Colors} icon="pricetag-outline" label={s.notifPromos} value={!!settings?.promoOptIn} onToggle={(v) => toggleSetting('promoOptIn', v)} />
-              <View style={styles(Colors).rowDivider} />
               <RowSwitch Colors={Colors} icon="phone-portrait-outline" label={s.notifSMS} value={!!settings?.smsEnabled} onToggle={(v) => toggleSetting('smsEnabled', v)} />
             </>
           )}

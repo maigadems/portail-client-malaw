@@ -22,16 +22,17 @@ import { api } from './client';
  * silencieusement ses notifications du filtre.
  */
 export const ORDER_TYPE_PREFIX = 'order_';
-const PROMO_TYPES = ['promo', 'promotion'];
 
-/** Identifiants des filtres de l'écran Notifications. */
-export const NOTIFICATION_FILTERS = ['all', 'commandes', 'promotions', 'infos'];
+/**
+ * Identifiants des filtres de l'écran Notifications. Pas de filtre
+ * « Promotions » : l'app n'en propose aucune pour l'instant.
+ */
+export const NOTIFICATION_FILTERS = ['all', 'commandes', 'infos'];
 
 /** Famille d'une notification, déduite de son type. */
 export function notificationFamily(type) {
   const value = String(type ?? '');
   if (value.startsWith(ORDER_TYPE_PREFIX)) return 'commandes';
-  if (PROMO_TYPES.includes(value)) return 'promotions';
   return 'infos';
 }
 

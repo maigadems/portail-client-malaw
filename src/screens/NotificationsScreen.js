@@ -35,13 +35,11 @@ import { dateLocale, tr } from '../i18n/tr';
 const FILTERS = [
   { id: 'all', key: 'filterAll' },
   { id: 'commandes', key: 'filterOrders' },
-  { id: 'promotions', key: 'filterPromos' },
   { id: 'infos', key: 'filterInfos' },
 ];
 
 const FAMILY_ICONS = {
   commandes: 'cube-outline',
-  promotions: 'pricetag-outline',
   infos: 'information-circle-outline',
 };
 

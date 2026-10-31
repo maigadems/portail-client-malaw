@@ -318,16 +318,6 @@ export default function ProfilScreen({ navigation }) {
                     thumbColor={C.white}
                   />
                 </View>
-                <View style={S.notifDivider} />
-                <View style={S.notifRow}>
-                  <Text style={S.notifLabel}>{p.notifPromos}</Text>
-                  <Switch
-                    value={!!settings?.promoOptIn}
-                    onValueChange={(v) => toggleSetting('promoOptIn', v)}
-                    trackColor={{ false: C.border, true: C.darkGreen }}
-                    thumbColor={C.white}
-                  />
-                </View>
               </>
             )}
           </View>

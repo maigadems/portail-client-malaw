@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Image, ActivityIndicator } from 'react-native';
+import React from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
@@ -7,7 +7,6 @@ import { useColors } from '../context/ThemeContext';
 import { useLang, useTr } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
 import { useCart } from '../context/CartContext';
-import { validateCoupon } from '../api/orders';
 
 // Boutons de 32 px, zone de tap élargie à 48 px.
 const QTY_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -20,49 +19,7 @@ export default function PanierScreen({ navigation }) {
   const c = t.cart;
   const insets = useSafeAreaInsets();
   const cart = useCart();
-  const { restaurant, items, coupon, subtotal, deliveryFee, discount, total, updateQty } = cart;
-  const [promoCode, setPromoCode] = useState(coupon?.code ?? cart.promoDraft ?? '');
-  const [promoError, setPromoError] = useState('');
-  const [promoLoading, setPromoLoading] = useState(false);
-
-  // Réduction recalculée quand le sous-total change : appliquée une seule
-  // fois, elle restait figée après un changement de quantité, et le total
-  // affiché ne correspondait plus à celui que le serveur facturerait.
-  const lastSubtotal = useRef(subtotal);
-  const setCoupon = cart.setCoupon; // setter d'état : stable d'un rendu à l'autre
-  useEffect(() => {
-    if (lastSubtotal.current === subtotal) return undefined;
-    lastSubtotal.current = subtotal;
-    if (!coupon?.code || subtotal <= 0) return undefined;
-    let active = true;
-    const id = setTimeout(() => {
-      validateCoupon(coupon.code, subtotal)
-        .then((res) => { if (active) setCoupon({ code: res.code, discountAmount: res.discountAmount }); })
-        .catch((e) => {
-          if (!active) return;
-          setCoupon(null);
-          setPromoError(e.message);
-        });
-    }, 400);
-    return () => { active = false; clearTimeout(id); };
-  }, [subtotal, coupon?.code, setCoupon]);
-
-  const applyPromo = async () => {
-    const code = promoCode.trim();
-    if (!code || promoLoading) return;
-    setPromoLoading(true);
-    setPromoError('');
-    try {
-      const res = await validateCoupon(code, subtotal);
-      cart.setCoupon({ code: res.code, discountAmount: res.discountAmount });
-    } catch (e) {
-      cart.setCoupon(null);
-      setPromoError(e.message);
-    } finally {
-      setPromoLoading(false);
-    }
-  };
-
+  const { restaurant, items, subtotal, deliveryFee, total, updateQty } = cart;
   if (!items.length) {
     return (
       <View style={S.container}>
@@ -156,30 +113,6 @@ export default function PanierScreen({ navigation }) {
                 </View>
               </View>
             ))}
-
-            {/* Promo code */}
-            <View style={S.promoSection}>
-              <Text style={S.promoLabel}>{c.promoLabel}</Text>
-              <View style={S.promoRow}>
-                <TextInput
-                  style={S.promoInput}
-                  placeholder={c.promoPlaceholder}
-                  placeholderTextColor={C.placeholder}
-                  autoCapitalize="characters"
-                  value={promoCode}
-                  onChangeText={(v) => { setPromoCode(v); setPromoError(''); }}
-                />
-                <TouchableOpacity style={S.promoBtn} onPress={applyPromo} disabled={promoLoading}>
-                  {promoLoading
-                    ? <ActivityIndicator size="small" color={C.white} />
-                    : <Text style={S.promoBtnText}>{c.apply}</Text>}
-                </TouchableOpacity>
-              </View>
-              {coupon ? (
-                <Text style={S.promoOk}>✓ {coupon.code} : -{coupon.discountAmount.toLocaleString()} FCFA</Text>
-              ) : null}
-              {promoError ? <Text style={S.promoErr}>{promoError}</Text> : null}
-            </View>
           </View>
 
           {/* Summary section */}
@@ -197,12 +130,6 @@ export default function PanierScreen({ navigation }) {
                   {deliveryFee > 0 ? `${deliveryFee.toLocaleString()} FCFA` : c.free}
                 </Text>
               </View>
-              {discount > 0 && (
-                <View style={S.summaryLine}>
-                  <Text style={S.summaryLineLabel}>{c.discount} ({coupon?.code})</Text>
-                  <Text style={[S.summaryLineValue, { color: '#16A34A' }]}>-{discount.toLocaleString()} FCFA</Text>
-                </View>
-              )}
               {/* Ligne « Frais de service : 0 FCFA » retirée : aucun frais de
                   service n'existe, elle faisait craindre un coût caché. */}
               <View style={S.summaryDivider} />
@@ -228,7 +155,7 @@ export default function PanierScreen({ navigation }) {
       </ScrollView>
 
       {/* Action principale fixée en bas : elle était au fond du défilement,
-          après les plats, le code promo et le résumé. */}
+          après les plats et le résumé. */}
       <View style={[S.checkoutBar, { paddingBottom: insets.bottom + 12 }]}>
         <TouchableOpacity style={S.paymentBtn} onPress={() => navigation.navigate('AdresseLivraison')}>
           <Text style={S.paymentBtnText}>{c.checkout} · {total.toLocaleString()} FCFA</Text>
@@ -348,18 +275,6 @@ const styles = (C) => StyleSheet.create({
     fontSize: 15,
     fontFamily: Fonts.manrope.bold,
   },
-  promoOk: {
-    fontSize: 13,
-    fontFamily: Fonts.manrope.semiBold,
-    color: '#16A34A',
-    marginTop: 6,
-  },
-  promoErr: {
-    fontSize: 13,
-    fontFamily: Fonts.manrope.semiBold,
-    color: '#DC2626',
-    marginTop: 6,
-  },
   itemImagePlaceholder: {
     width: 80,
     height: 80,
@@ -430,43 +345,6 @@ const styles = (C) => StyleSheet.create({
     color: C.charcoal,
     minWidth: 16,
     textAlign: 'center',
-  },
-  promoSection: {
-    gap: 8,
-    backgroundColor: C.offWhite,
-    borderRadius: 16,
-    padding: 20,
-  },
-  promoLabel: {
-    fontSize: 12,
-    fontFamily: Fonts.manrope.bold,
-    color: C.darkGreen,
-  },
-  promoRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  promoInput: {
-    flex: 1,
-    height: 44,
-    backgroundColor: C.lightGray,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    fontSize: 14,
-    fontFamily: Fonts.manrope.regular,
-    color: C.charcoal,
-  },
-  promoBtn: {
-    height: 44,
-    paddingHorizontal: 16,
-    backgroundColor: C.lightGold,
-    borderRadius: 10,
-    justifyContent: 'center',
-  },
-  promoBtnText: {
-    color: C.darkGold,
-    fontSize: 13,
-    fontFamily: Fonts.manrope.bold,
   },
   summarySection: {
     backgroundColor: C.mediumGray,

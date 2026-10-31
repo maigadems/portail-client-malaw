@@ -23,7 +23,7 @@ export default function RecapCommandeScreen({ navigation }) {
   const tr = useTr();
   const cart = useCart();
   const { trackOrder } = useActiveOrder();
-  const { restaurant, items, address, coupon, subtotal, deliveryFee, discount, total } = cart;
+  const { restaurant, items, address, subtotal, deliveryFee, total } = cart;
   const payment = paymentById(cart.payment?.id);
 
   // Le moyen se choisit maintenant sur cet écran : Wave est présélectionné
@@ -42,11 +42,10 @@ export default function RecapCommandeScreen({ navigation }) {
         r: restaurant?.id ?? null,
         a: address?.id ?? null,
         p: cart.payment?.api ?? null,
-        c: coupon?.code ?? null,
         n: cart.notes ?? '',
         i: items.map((i) => [i.id, i.qty, i.note ?? '']),
       }),
-    [restaurant?.id, address?.id, cart.payment?.api, coupon?.code, cart.notes, items],
+    [restaurant?.id, address?.id, cart.payment?.api, cart.notes, items],
   );
 
   // Clé d'idempotence stable. Régénérée uniquement quand le panier change ou
@@ -101,7 +100,7 @@ export default function RecapCommandeScreen({ navigation }) {
     setLoading(true);
     try {
       // POST /orders : le backend valide le panier, recalcule les totaux,
-      // applique le coupon puis initie le paiement chez le prestataire.
+      // puis initie le paiement chez le prestataire.
       const order = await createOrder(cart, idemRef.current.key);
 
       // Échec à l'initiation : le backend a annulé la commande. Une nouvelle
@@ -263,24 +262,12 @@ export default function RecapCommandeScreen({ navigation }) {
           })}
         </View>
 
-        {/* Promo — uniquement si un code a réellement été appliqué au panier */}
-        {coupon && (
-          <View style={S.promoApplied}>
-            <Text style={S.promoAppliedIcon}>🏷️</Text>
-            <View style={S.promoAppliedText}>
-              <Text style={S.promoAppliedLabel}>{tr('Code {code} appliqué', { code: coupon.code })}</Text>
-            </View>
-            <Text style={S.promoAppliedSaving}>-{discount.toLocaleString()} FCFA</Text>
-          </View>
-        )}
-
         {/* Price breakdown */}
         <View style={S.priceCard}>
           <Text style={S.cardTitle}>{tr('Détail du prix')}</Text>
           {[
             { label: tr('Sous-total'), value: `${subtotal.toLocaleString()} FCFA` },
             { label: tr('Frais de livraison'), value: deliveryFee > 0 ? `${deliveryFee.toLocaleString()} FCFA` : tr('Gratuite'), color: deliveryFee > 0 ? undefined : C.darkGreen },
-            ...(coupon ? [{ label: tr('Réduction ({code})', { code: coupon.code }), value: `-${discount.toLocaleString()} FCFA`, color: '#16A34A' }] : []),
             { label: tr('Service'), value: tr('Gratuit'), color: C.darkGreen },
           ].map((line, i) => (
             <View key={i} style={S.priceLine}>
@@ -379,12 +366,6 @@ const styles = (C) => StyleSheet.create({
   paymentSub: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder },
   paymentSecure: { backgroundColor: C.darkGreen + '12', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
   paymentSecureText: { fontSize: 11, fontFamily: Fonts.manrope.semiBold, color: C.darkGreen },
-  promoApplied: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#F0FDF4', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#BBF7D0' },
-  promoAppliedIcon: { fontSize: 22 },
-  promoAppliedText: { flex: 1, gap: 2 },
-  promoAppliedLabel: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: '#166534' },
-  promoAppliedSub: { fontSize: 11, fontFamily: Fonts.manrope.regular, color: '#16A34A' },
-  promoAppliedSaving: { fontSize: 15, fontFamily: Fonts.epilogue.bold, color: '#16A34A' },
   priceCard: { backgroundColor: C.white, borderRadius: 20, padding: 20, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
   priceLine: { flexDirection: 'row', justifyContent: 'space-between' },
   priceLabel: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.darkGray },

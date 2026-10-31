@@ -62,8 +62,8 @@ Sur un Android d'entrée de gamme, en 3G si possible :
 2. **Inscription** : l'écran de vérification ne parle pas de SMS ; « Utiliser ce code » remplit les 6 cases et valide ; coller un code de 6 chiffres fonctionne aussi.
 3. **Fiche restaurant en réseau coupé** (mode avion) : message d'erreur et « Réessayer » ; réseau rétabli, les plats apparaissent.
 4. **Favori** depuis la fiche restaurant : quitter et revenir, le cœur est toujours rouge ; il figure dans Profil → Mes favoris.
-5. **Commander 2 plats** : ajouter, rester sur la fiche, « Voir le panier (2) » ; changer une quantité après un code promo, la réduction suit.
-6. **Bandeau promo** : « Utiliser » puis le panier : le code est pré-rempli et s'applique.
+5. **Commander 2 plats** : ajouter, rester sur la fiche, « Voir le panier (2) ».
+6. ~~Bandeau promo~~ : retiré (`1ff14c6`) ; vérifier qu'aucun écran ne parle plus de promo.
 7. **Adresse** : « Ma position » avec indications (« portail bleu ») ; vérifier côté app livreur que l'indication figure dans l'adresse.
 8. **Récap** : choisir Orange Money directement, « Payer », paiement simulé.
 9. **Bouton retour Android sur l'écran Paiement** : la boîte « Quitter le paiement ? » apparaît ; « Quitter » mène aux Commandes, la commande est en attente de paiement.
@@ -361,10 +361,7 @@ Un 4e test couvrirait l'OTP : coller « 123456 » doit remplir les 6 cases et d�
 
 ### Reste à trancher par toi
 
-1. **Bandeau MALAW15 sur chaque fiche restaurant.** Il annonce « -15 % sur votre 1ère commande ». Or le code en base est « utilisable une fois par client », sans condition de première commande, et le bandeau reste affiché à un client qui l'a déjà utilisé. Trois options :
-   - le garder, avec le texte « -15 % sur une commande » ;
-   - ne l'afficher qu'aux clients sans commande, ce qui demande au serveur de dire si le code est encore utilisable (**Impact API** : `GET /coupons/MALAW15/eligibility` ou un champ sur le profil) ;
-   - le retirer.
+1. ~~Bandeau MALAW15~~ : **tranché le 31/10, toute mention de promo est retirée de l'app** (bandeau, code promo du panier et du récap, interrupteurs « Promotions & offres », filtre « Promos » des notifications), commit `1ff14c6`.
 2. **m6, texte système agrandi** : toujours à observer sur un vrai téléphone (parcours 15) avant de corriger.
 
 ### Non traité (hors du périmètre UX ou refonte)

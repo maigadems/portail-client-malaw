@@ -150,7 +150,7 @@ export default function DetailPlatScreen({ navigation, route }) {
   if (!item) {
     return (
       <View style={[S.container, S.linkStateContainer, { paddingTop: insets.top }]}>
-        <TouchableOpacity style={S.topBtn} onPress={() => goBackOrHome(navigation)}>
+        <TouchableOpacity style={S.topBtn} onPress={() => goBackOrHome(navigation)} accessibilityRole="button" accessibilityLabel={tr('Retour')}>
           <Ionicons name="arrow-back" size={18} color={C.charcoal} />
         </TouchableOpacity>
         <View style={S.linkStateBody}>
@@ -173,13 +173,13 @@ export default function DetailPlatScreen({ navigation, route }) {
     <View style={[S.container, { paddingTop: insets.top }]}>
       {/* Top actions */}
       <View style={S.topBar}>
-        <TouchableOpacity style={S.topBtn} onPress={() => goBackOrHome(navigation)}>
+        <TouchableOpacity style={S.topBtn} onPress={() => goBackOrHome(navigation)} accessibilityRole="button" accessibilityLabel={tr('Retour')}>
           <Ionicons name="arrow-back" size={18} color={C.charcoal} />
         </TouchableOpacity>
         <View style={S.topBarTitlePill}>
           <Text style={S.topBarTitle} numberOfLines={1}>{item.name}</Text>
         </View>
-        <TouchableOpacity style={S.topBtn} onPress={handleShare}>
+        <TouchableOpacity style={S.topBtn} onPress={handleShare} accessibilityRole="button" accessibilityLabel={tr('Partager')}>
           <Ionicons name="share-outline" size={18} color={C.charcoal} />
         </TouchableOpacity>
       </View>

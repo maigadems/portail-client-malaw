@@ -26,6 +26,9 @@ import { needsOnlinePayment } from '../api/tracking';
 const DELIVERY_FEE_MAX = [0, 500, 1000];
 const DELIVERY_TIME_MAX = [20, 30, 45];
 
+// Boutons ronds de 40 px (favoris, filtres) : zone de tap portée à 48 px.
+const ROUND_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 };
+
 /** Durée de préparation en minutes, telle que déclarée par le restaurateur. */
 function prepMinutes(resto) {
   const min = resto.raw?.prepTimeMin;
@@ -253,10 +256,10 @@ export default function AccueilScreen({ navigation }) {
               <Text style={S.sectionSubtitle}>{h.partnersSubtitle}</Text>
             </View>
             <View style={S.headerActions}>
-              <TouchableOpacity style={S.filterBtn} onPress={() => navigation.navigate('Favoris')}>
+              <TouchableOpacity style={S.filterBtn} onPress={() => navigation.navigate('Favoris')} hitSlop={ROUND_HIT_SLOP} accessibilityRole="button" accessibilityLabel={tr('Mes favoris')}>
                 <Ionicons name="heart-outline" size={20} color={C.darkGreen} />
               </TouchableOpacity>
-              <TouchableOpacity style={S.filterBtn} onPress={() => setShowFilter(true)}>
+              <TouchableOpacity style={S.filterBtn} onPress={() => setShowFilter(true)} hitSlop={ROUND_HIT_SLOP} accessibilityRole="button" accessibilityLabel={activeFiltersCount > 0 ? tr('Filtres ({n} actifs)', { n: activeFiltersCount }) : tr('Filtres')}>
                 <Ionicons name="options-outline" size={20} color={C.darkGreen} />
                 {activeFiltersCount > 0 && (
                   <View style={S.filterBadge}><Text style={S.filterBadgeText}>{activeFiltersCount}</Text></View>
@@ -304,6 +307,8 @@ export default function AccueilScreen({ navigation }) {
                   onPress={() => basculerFavori(resto)}
                   disabled={favPending.includes(resto.id)}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={favIds.has(resto.id) ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
                 >
                   <Ionicons
                     name={favIds.has(resto.id) ? 'heart' : 'heart-outline'}

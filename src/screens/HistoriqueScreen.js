@@ -255,7 +255,9 @@ export default function CommandesScreen({ navigation }) {
     <View>
       <View style={S.header}>
         <Text style={S.heading}>{o.heading}</Text>
-        <Text style={S.subtext}>{orders.length} {o.passed}</Text>
+        {/* « + » tant que des pages restent à charger : le nombre affiché
+            n'était que celui de la première page (20). */}
+        <Text style={S.subtext}>{orders.length}{cursor ? '+' : ''} {o.passed}</Text>
       </View>
 
       <ScrollView
@@ -338,7 +340,7 @@ const styles = (C) => StyleSheet.create({
   subtext: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.placeholder },
   filtersScroll: { marginTop: 16, marginBottom: 20 },
   filtersContent: { paddingHorizontal: 24, gap: 8 },
-  filterTab: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: C.lightGray, marginRight: 8 },
+  filterTab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: C.lightGray, marginRight: 8 },
   filterTabActive: { backgroundColor: C.darkGreen },
   filterTabText: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
   filterTabTextActive: { color: '#FFFFFF' },
@@ -363,9 +365,9 @@ const styles = (C) => StyleSheet.create({
   orderFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTopWidth: 1, borderTopColor: C.offWhite },
   orderTotal: { fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
   orderActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  reorderBtn: { minWidth: 96, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.darkGreen, borderRadius: 100, alignItems: 'center', justifyContent: 'center' },
+  reorderBtn: { minWidth: 96, minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.darkGreen, borderRadius: 100, alignItems: 'center', justifyContent: 'center' },
   reorderBtnText: { color: '#FFFFFF', fontSize: 12, fontFamily: Fonts.manrope.bold },
   btnDisabled: { opacity: 0.7 },
-  detailsBtn: { paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.offWhite, borderRadius: 10 },
+  detailsBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.offWhite, borderRadius: 10 },
   detailsBtnText: { color: C.charcoal, fontSize: 12, fontFamily: Fonts.manrope.semiBold },
 });

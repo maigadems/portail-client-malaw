@@ -11,6 +11,7 @@ import { useActiveOrder } from '../context/OrderContext';
 import { createOrder, getOrder, newIdempotencyKey } from '../api/orders';
 import { PAYMENT_METHODS, paymentById, isOnlinePayment } from '../constants/payments';
 import { Alert } from '../components/AppAlert';
+import { goToMain } from '../navigation/goToMain';
 
 // Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
 const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
@@ -87,7 +88,7 @@ export default function RecapCommandeScreen({ navigation }) {
       });
       return;
     }
-    navigation.replace('Main', { initialTab: 'Commandes' });
+    goToMain(navigation, 'Commandes');
   };
 
   const handlePay = async () => {
@@ -179,7 +180,7 @@ export default function RecapCommandeScreen({ navigation }) {
               <Text style={S.restaurantMeta}>{restaurant?.time}</Text>
             </View>
           </View>
-          <TouchableOpacity onPress={() => navigation.navigate('Panier')}>
+          <TouchableOpacity onPress={() => navigation.navigate('Panier')} hitSlop={BACK_HIT_SLOP} accessibilityRole="button">
             <Text style={S.modifyLink}>{tr('Modifier')}</Text>
           </TouchableOpacity>
         </View>
@@ -210,7 +211,7 @@ export default function RecapCommandeScreen({ navigation }) {
         <View style={S.card}>
           <View style={S.cardHeaderRow}>
             <Text style={S.cardTitle}>{tr('Livraison')}</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('AdresseLivraison')}>
+            <TouchableOpacity onPress={() => navigation.navigate('AdresseLivraison')} hitSlop={BACK_HIT_SLOP} accessibilityRole="button">
               <Text style={S.modifyLink}>{tr('Modifier')}</Text>
             </TouchableOpacity>
           </View>
@@ -222,7 +223,9 @@ export default function RecapCommandeScreen({ navigation }) {
               {/* Pas de délai de repli inventé : sans donnée du restaurant,
                   la ligne disparaît. */}
               {restaurant?.time ? (
-                <Text style={S.addrEta}>⚡ {tr('Livraison estimée dans {time}', { time: restaurant.time })}</Text>
+                // C'est la durée de préparation déclarée par le restaurant (le
+                // panier et la fiche l'appellent ainsi), pas un délai de livraison.
+                <Text style={S.addrEta}>⏱ {tr('Préparation estimée : {time}', { time: restaurant.time })}</Text>
               ) : null}
             </View>
           </View>

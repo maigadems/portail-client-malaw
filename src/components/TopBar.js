@@ -7,6 +7,11 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import MalawLogo from './MalawLogo';
 
+// Retour (16 px) et panier (24 px) : zones de tap élargies à 44 px et plus,
+// sans changer le dessin de la barre.
+const BACK_HIT_SLOP = { top: 14, bottom: 14, left: 14, right: 14 };
+const ICON_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function TopBar({ showLocation = false, location = 'Dakar, Sénégal', onLocationPress, onCartPress, onMenuPress, title, showBack = false, onBackPress }) {
   const insets = useSafeAreaInsets();
   const C = useColors();
@@ -20,6 +25,7 @@ export default function TopBar({ showLocation = false, location = 'Dakar, Séné
             <TouchableOpacity
               onPress={onBackPress}
               style={styles(C).backBtn}
+              hitSlop={BACK_HIT_SLOP}
               accessibilityRole="button"
               accessibilityLabel={t.nav.backLabel}
             >
@@ -38,6 +44,7 @@ export default function TopBar({ showLocation = false, location = 'Dakar, Séné
               onPress={onLocationPress}
               disabled={!onLocationPress}
               activeOpacity={0.7}
+              accessibilityRole={onLocationPress ? 'button' : undefined}
             >
               <Text style={styles(C).locationLabel}>{t.nav.deliveredTo}</Text>
               <View style={styles(C).locationRow}>
@@ -57,6 +64,7 @@ export default function TopBar({ showLocation = false, location = 'Dakar, Séné
             <TouchableOpacity
               onPress={onMenuPress}
               style={styles(C).iconBtn}
+              hitSlop={ICON_HIT_SLOP}
               accessibilityRole="button"
               accessibilityLabel={t.nav.menuLabel}
             >
@@ -71,6 +79,7 @@ export default function TopBar({ showLocation = false, location = 'Dakar, Séné
             <TouchableOpacity
               onPress={onCartPress}
               style={styles(C).iconBtn}
+              hitSlop={ICON_HIT_SLOP}
               accessibilityRole="button"
               accessibilityLabel={t.nav.cart}
             >

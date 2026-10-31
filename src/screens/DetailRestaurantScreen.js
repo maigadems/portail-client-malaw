@@ -155,6 +155,12 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   };
 
   const headerOpacity = scrollY.interpolate({ inputRange: [HEADER_HEIGHT - 80, HEADER_HEIGHT - 40], outputRange: [0, 1], extrapolate: 'clamp' });
+  // L'en-tête compact, transparent en haut de page, recouvre les boutons de
+  // la photo : il captait leurs appuis. « Partager » basculait le favori, et
+  // le cœur de la photo ne répondait pas. Il ne reçoit les appuis (et
+  // n'existe pour le lecteur d'écran) qu'une fois visible.
+  const [stickyVisible, setStickyVisible] = useState(false);
+  const onScrollListener = (e) => setStickyVisible(e.nativeEvent.contentOffset.y > HEADER_HEIGHT - 60);
   const heroScale = scrollY.interpolate({ inputRange: [-50, 0], outputRange: [1.1, 1], extrapolate: 'clamp' });
 
   // Onglets déduits du menu réel plutôt que d'une liste figée : le
@@ -205,7 +211,12 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   if (fromLink && !info.name) {
     return (
       <View style={[S.container, S.linkStateContainer, { paddingTop: insets.top }]}>
-        <TouchableOpacity style={S.heroActionBtn} onPress={() => goBackOrHome(navigation)}>
+        <TouchableOpacity
+          style={S.heroActionBtn}
+          onPress={() => goBackOrHome(navigation)}
+          accessibilityRole="button"
+          accessibilityLabel={tr('Retour')}
+        >
           <Ionicons name="arrow-back" size={18} color={C.charcoal} />
         </TouchableOpacity>
         <View style={S.linkStateBody}>
@@ -221,8 +232,19 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   return (
     <View style={S.container}>
       {/* Sticky header on scroll */}
-      <Animated.View style={[S.stickyHeader, { opacity: headerOpacity, paddingTop: insets.top }]}>
-        <TouchableOpacity onPress={() => goBackOrHome(navigation)} style={S.stickyBackBtn}>
+      <Animated.View
+        testID="sticky-header"
+        style={[S.stickyHeader, { opacity: headerOpacity, paddingTop: insets.top }]}
+        pointerEvents={stickyVisible ? 'auto' : 'none'}
+        importantForAccessibility={stickyVisible ? 'auto' : 'no-hide-descendants'}
+        accessibilityElementsHidden={!stickyVisible}
+      >
+        <TouchableOpacity
+          onPress={() => goBackOrHome(navigation)}
+          style={S.stickyBackBtn}
+          accessibilityRole="button"
+          accessibilityLabel={tr('Retour')}
+        >
           <Ionicons name="arrow-back" size={20} color={C.white} />
         </TouchableOpacity>
         <Text style={S.stickyTitle}>{info.name}</Text>
@@ -238,7 +260,8 @@ export default function DetailRestaurantScreen({ navigation, route }) {
       </Animated.View>
 
       <Animated.ScrollView
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
+        testID="restaurant-scroll"
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false, listener: onScrollListener })}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: totalCartItems > 0 ? 120 : 32 }}
@@ -255,7 +278,13 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           <View style={S.heroOverlay} />
           {/* Top actions */}
           <View style={[S.heroActions, { marginTop: insets.top + 8 }]}>
-            <TouchableOpacity style={S.heroActionBtn} onPress={() => goBackOrHome(navigation)}>
+            <TouchableOpacity
+              style={S.heroActionBtn}
+              onPress={() => goBackOrHome(navigation)}
+              hitSlop={QTY_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={tr('Retour')}
+            >
               <Ionicons name="arrow-back" size={18} color={C.charcoal} />
             </TouchableOpacity>
             <View style={S.heroActionRight}>
@@ -270,7 +299,11 @@ export default function DetailRestaurantScreen({ navigation, route }) {
               >
                 <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? '#EF4444' : C.charcoal} />
               </TouchableOpacity>
-              <TouchableOpacity style={S.heroActionBtn} onPress={() => Share.share({ message: tr('Découvrez {name} sur Malaw : {link}', { name: info.name, link: restaurantShareLink(info.id) }) })}>
+              <TouchableOpacity
+                style={S.heroActionBtn}
+                accessibilityRole="button"
+                accessibilityLabel={tr('Partager')}
+                onPress={() => Share.share({ message: tr('Découvrez {name} sur Malaw : {link}', { name: info.name, link: restaurantShareLink(info.id) }) })}>
                 <Ionicons name="share-outline" size={18} color={C.charcoal} />
               </TouchableOpacity>
             </View>
@@ -347,6 +380,8 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           </View>
           <TouchableOpacity
             style={S.promoBannerBtn}
+            hitSlop={QTY_HIT_SLOP}
+            accessibilityRole="button"
             onPress={() => {
               setPromoDraft(PROMO_CODE);
               Alert.alert(

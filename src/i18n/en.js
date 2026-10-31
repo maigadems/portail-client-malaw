@@ -268,7 +268,6 @@ export const EN = {
   "Le paiement n'a pas pu être lancé et la commande a été annulée. Vous pouvez réessayer.": 'The payment could not be started and the order was cancelled. You can try again.',
   'Récapitulatif': 'Summary',
   'Articles commandés': 'Items ordered',
-  'Livraison estimée dans {time}': 'Estimated delivery in {time}',
   'Code {code} appliqué': 'Code {code} applied',
   'Détail du prix': 'Price breakdown',
   'Sous-total': 'Subtotal',
@@ -355,4 +354,11 @@ export const EN = {
   'Rectification': 'Correction',
   'Suppression de compte': 'Account deletion',
   'Opposition au traitement': 'Object to processing',
+
+  // Seconde passe UX (31/10)
+  'Partager': 'Share',
+  'Filtres': 'Filters',
+  'Filtres ({n} actifs)': 'Filters ({n} active)',
+  'Préparation estimée : {time}': 'Estimated preparation: {time}',
+  'Ajouter d’autres plats': 'Add more dishes',
 };

@@ -89,6 +89,18 @@ export default function PanierScreen({ navigation }) {
           {restaurant?.description ? (
             <Text style={S.restaurantDesc}>{restaurant.description}</Text>
           ) : null}
+          {/* Retour direct au menu : ouvert depuis l'icône panier de
+              l'accueil, le panier n'offrait aucun chemin vers les plats. */}
+          {restaurant?.id ? (
+            <TouchableOpacity
+              style={S.addMoreBtn}
+              onPress={() => navigation.navigate('DetailRestaurant', { restaurant })}
+              accessibilityRole="button"
+            >
+              <Ionicons name="add-circle-outline" size={18} color={C.darkGreen} />
+              <Text style={S.addMoreText}>{tr('Ajouter d’autres plats')}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Bento Grid Layout */}
@@ -191,10 +203,8 @@ export default function PanierScreen({ navigation }) {
                   <Text style={[S.summaryLineValue, { color: '#16A34A' }]}>-{discount.toLocaleString()} FCFA</Text>
                 </View>
               )}
-              <View style={S.summaryLine}>
-                <Text style={S.summaryLineLabel}>{c.serviceFee}</Text>
-                <Text style={S.summaryLineValue}>0 FCFA</Text>
-              </View>
+              {/* Ligne « Frais de service : 0 FCFA » retirée : aucun frais de
+                  service n'existe, elle faisait craindre un coût caché. */}
               <View style={S.summaryDivider} />
               <View style={S.summaryLine}>
                 <Text style={S.summaryTotalLabel}>{c.total}</Text>
@@ -265,6 +275,18 @@ const styles = (C) => StyleSheet.create({
     fontFamily: Fonts.manrope.regular,
     color: C.darkGray,
     lineHeight: 24,
+  },
+  addMoreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    minHeight: 44,
+  },
+  addMoreText: {
+    fontSize: 14,
+    fontFamily: Fonts.manrope.bold,
+    color: C.darkGreen,
   },
   bentoContainer: {
     paddingHorizontal: 16,

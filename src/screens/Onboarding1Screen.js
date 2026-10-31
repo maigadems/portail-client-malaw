@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ONBOARDING_SEEN_KEY } from './SplashScreen';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fonts } from '../constants/theme';
@@ -8,6 +10,11 @@ import { useTr } from '../context/LanguageContext';
 
 export default function Onboarding1Screen({ navigation }) {
   const tr = useTr();
+  // Vu une fois suffit : la prochaine ouverture sans session ira directement
+  // à la connexion.
+  useEffect(() => {
+    AsyncStorage.setItem(ONBOARDING_SEEN_KEY, '1').catch(() => {});
+  }, []);
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
@@ -39,8 +46,8 @@ export default function Onboarding1Screen({ navigation }) {
 
       {/* Text */}
       <View style={S.textBlock}>
-        <Text style={S.heading}>Le goût{'\n'}du pays</Text>
-        <Text style={S.subtext}>Découvrez les meilleures saveurs{'\n'}locales livrées</Text>
+        <Text style={S.heading}>{tr('Le goût du pays')}</Text>
+        <Text style={S.subtext}>{tr('Découvrez les meilleures saveurs locales, livrées chez vous')}</Text>
       </View>
 
       {/* Footer */}

@@ -1,5 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, apiPublic, saveSession, clearSession } from './client';
 import { closeRealtime } from './realtime';
+
+/** Même clé que api/notifications.js (jeton push de l'appareil). */
+const PUSH_TOKEN_KEY = '@malaw/pushToken';
 
 /**
  * Auth Malaw :
@@ -89,12 +93,16 @@ export function deleteAccount({ pin, reason }) {
  * resterait ouvert avec l'ancien jeton.
  */
 export async function logout() {
-  try {
-    await api('/auth/logout', { method: 'POST' });
-  } catch {
-    // Ignoré : le logout local doit réussir quoi qu'il arrive.
-  } finally {
-    closeRealtime();
-    await clearSession();
+  // Appels serveur lancés SANS être attendus : hors ligne, ils prenaient
+  // jusqu'à 2 × 15 s pendant lesquelles l'écran semblait figé. Chaque appel
+  // lit le jeton dès son lancement, donc avant l'effacement ci-dessous.
+  const pushToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY).catch(() => null);
+  if (pushToken) {
+    api(`/notifications/devices/${encodeURIComponent(pushToken)}`, { method: 'DELETE' }).catch(() => {});
   }
+  api('/auth/logout', { method: 'POST' }).catch(() => {});
+
+  // Ignoré si le serveur ne répond pas : le logout local réussit toujours.
+  closeRealtime();
+  await clearSession();
 }

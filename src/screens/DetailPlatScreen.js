@@ -36,7 +36,9 @@ export default function DetailPlatScreen({ navigation, route }) {
     route?.params?.restaurant ?? route?.params?.item?.resto ?? null,
   );
   const [linkError, setLinkError] = useState(false);
-  const { addItem } = useCart();
+  const { addItem, itemCount, restaurant: cartRestaurant } = useCart();
+  // Verrou synchrone : deux appuis rapprochés ajoutaient deux fois le plat.
+  const adding = useRef(false);
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
   const [added, setAdded] = useState(false);
@@ -75,22 +77,32 @@ export default function DetailPlatScreen({ navigation, route }) {
 
   const total = (item?.price ?? 0) * qty;
 
+  /**
+   * Confirmation sur place : l'app partait d'office vers le panier au bout de
+   * 0,7 s, et commander un second plat obligeait à revenir deux fois en
+   * arrière. Le client reste sur la fiche ; « Voir le panier » apparaît.
+   */
   const confirmAdd = () => {
     Animated.sequence([
       Animated.spring(addScale, { toValue: 0.94, useNativeDriver: true }),
       Animated.spring(addScale, { toValue: 1, useNativeDriver: true }),
     ]).start();
     setAdded(true);
-    setTimeout(() => navigation.navigate('Panier'), 700);
+    setTimeout(() => {
+      setAdded(false);
+      adding.current = false;
+    }, 1200);
   };
 
   const handleAdd = () => {
-    if (!restaurant) return;
+    if (!restaurant || adding.current) return;
+    adding.current = true;
 
     // Restaurant fermé : on refuse l'ajout ici plutôt qu'à la validation du
     // panier. Le client saurait sinon seulement après avoir composé toute sa
     // commande, ce qui est bien plus frustrant.
     if (restaurant.isOpen === false) {
+      adding.current = false;
       const cl = t.closed;
       Alert.alert(cl.title, cl.message, [
         { text: cl.seeHours, onPress: () => navigation.navigate('DetailRestaurant', { restaurant }) },
@@ -111,7 +123,7 @@ export default function DetailPlatScreen({ navigation, route }) {
         cc.title,
         cc.message.replace('{restaurant}', result.currentRestaurant?.name ?? '').replace('{newRestaurant}', restaurant.name),
         [
-          { text: cc.cancel, style: 'cancel' },
+          { text: cc.cancel, style: 'cancel', onPress: () => { adding.current = false; } },
           {
             text: cc.confirm,
             style: 'destructive',
@@ -130,7 +142,7 @@ export default function DetailPlatScreen({ navigation, route }) {
   const handleShare = () => {
     if (!restaurant?.id || !item?.id) return;
     const link = platShareLink(restaurant.id, item.id);
-    Share.share({ message: `${item.name} chez ${restaurant.name} sur Malaw : ${link}` });
+    Share.share({ message: tr('{dish} chez {restaurant} sur Malaw : {link}', { dish: item.name, restaurant: restaurant.name, link }) });
   };
 
   // Lien partagé en cours de résolution, ou plat introuvable (supprimé,
@@ -172,7 +184,7 @@ export default function DetailPlatScreen({ navigation, route }) {
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 170 }}>
         {/* Hero */}
         <View style={S.hero}>
           {item.image ? (
@@ -242,23 +254,43 @@ export default function DetailPlatScreen({ navigation, route }) {
       </ScrollView>
 
       {/* Bottom order bar */}
-      <View style={[S.orderBar, { paddingBottom: insets.bottom + 12 }]}>
-        {/* Qty */}
-        <View style={S.qtyRow}>
-          <TouchableOpacity style={S.qtyBtn} onPress={() => setQty(q => Math.max(1, q - 1))}>
-            <Text style={S.qtyBtnText}>−</Text>
+      <View style={[S.orderBarWrap, { paddingBottom: insets.bottom + 12 }]}>
+        {/* Panier déjà garni chez ce restaurant : accès direct, sans quitter la fiche. */}
+        {itemCount > 0 && cartRestaurant?.id === restaurant?.id ? (
+          <TouchableOpacity style={S.viewCartLink} onPress={() => navigation.navigate('Panier')} accessibilityRole="button">
+            <Text style={S.viewCartLinkText}>{tr('Voir le panier ({n})', { n: itemCount })} →</Text>
           </TouchableOpacity>
-          <Text style={S.qtyValue}>{qty}</Text>
-          <TouchableOpacity style={S.qtyBtn} onPress={() => setQty(q => q + 1)}>
-            <Text style={S.qtyBtnText}>+</Text>
-          </TouchableOpacity>
-        </View>
+        ) : null}
+        <View style={S.orderBar}>
+          {/* Qty */}
+          <View style={S.qtyRow}>
+            <TouchableOpacity
+              style={S.qtyBtn}
+              onPress={() => setQty(q => Math.max(1, q - 1))}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={tr('Diminuer la quantité')}
+            >
+              <Text style={S.qtyBtnText}>−</Text>
+            </TouchableOpacity>
+            <Text style={S.qtyValue}>{qty}</Text>
+            <TouchableOpacity
+              style={S.qtyBtn}
+              onPress={() => setQty(q => q + 1)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={tr('Augmenter la quantité')}
+            >
+              <Text style={S.qtyBtnText}>+</Text>
+            </TouchableOpacity>
+          </View>
 
-        <Animated.View style={{ flex: 1, transform: [{ scale: addScale }] }}>
-          <TouchableOpacity style={[S.addBtn, added && S.addBtnSuccess]} onPress={handleAdd}>
-            <Text style={S.addBtnText}>{added ? '✓ Ajouté !' : tr('Ajouter au panier')}</Text>
-          </TouchableOpacity>
-        </Animated.View>
+          <Animated.View style={{ flex: 1, transform: [{ scale: addScale }] }}>
+            <TouchableOpacity style={[S.addBtn, added && S.addBtnSuccess]} onPress={handleAdd}>
+              <Text style={S.addBtnText}>{added ? `✓ ${tr('Ajouté !')}` : tr('Ajouter au panier')}</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
       </View>
     </View>
   );
@@ -308,7 +340,10 @@ const styles = (C) => StyleSheet.create({
   dessertInfo: { padding: 10, gap: 4 },
   dessertName: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.charcoal },
   dessertPrice: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.gold },
-  orderBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: C.white, paddingHorizontal: 16, paddingTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 10 },
+  orderBarWrap: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: C.white, paddingHorizontal: 16, paddingTop: 12, gap: 8, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 10 },
+  orderBar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  viewCartLink: { minHeight: 40, justifyContent: 'center', alignItems: 'center' },
+  viewCartLinkText: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: C.darkGreen },
   qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.offWhite, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
   qtyBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.white, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
   qtyBtnText: { fontSize: 18, fontFamily: Fonts.manrope.bold, color: C.darkGreen, lineHeight: 22 },

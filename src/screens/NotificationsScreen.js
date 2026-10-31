@@ -26,7 +26,7 @@ import {
 import { getOrder } from '../api/orders';
 import { isOrderTrackable } from '../api/tracking';
 import { Alert } from '../components/AppAlert';
-import { dateLocale } from '../i18n/tr';
+import { dateLocale, tr } from '../i18n/tr';
 
 /** Fil de notifications in-app. */
 
@@ -58,6 +58,9 @@ function relativeDate(iso, n) {
   if (days < 7) return n.daysAgo.replace('{n}', days);
   return new Date(at).toLocaleDateString(dateLocale());
 }
+
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function NotificationsScreen({ navigation }) {
   const C = useColors();
@@ -231,7 +234,7 @@ export default function NotificationsScreen({ navigation }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{T.title}</Text>

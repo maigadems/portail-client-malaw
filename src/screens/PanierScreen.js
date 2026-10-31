@@ -1,15 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Image, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
-import { useLang } from '../context/LanguageContext';
+import { useLang, useTr } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
 import { useCart } from '../context/CartContext';
 import { validateCoupon } from '../api/orders';
 
+// Boutons de 32 px, zone de tap élargie à 48 px.
+const QTY_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
 export default function PanierScreen({ navigation }) {
+  const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const { t } = useLang();
@@ -20,6 +24,28 @@ export default function PanierScreen({ navigation }) {
   const [promoCode, setPromoCode] = useState(coupon?.code ?? cart.promoDraft ?? '');
   const [promoError, setPromoError] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
+
+  // Réduction recalculée quand le sous-total change : appliquée une seule
+  // fois, elle restait figée après un changement de quantité, et le total
+  // affiché ne correspondait plus à celui que le serveur facturerait.
+  const lastSubtotal = useRef(subtotal);
+  const setCoupon = cart.setCoupon; // setter d'état : stable d'un rendu à l'autre
+  useEffect(() => {
+    if (lastSubtotal.current === subtotal) return undefined;
+    lastSubtotal.current = subtotal;
+    if (!coupon?.code || subtotal <= 0) return undefined;
+    let active = true;
+    const id = setTimeout(() => {
+      validateCoupon(coupon.code, subtotal)
+        .then((res) => { if (active) setCoupon({ code: res.code, discountAmount: res.discountAmount }); })
+        .catch((e) => {
+          if (!active) return;
+          setCoupon(null);
+          setPromoError(e.message);
+        });
+    }, 400);
+    return () => { active = false; clearTimeout(id); };
+  }, [subtotal, coupon?.code, setCoupon]);
 
   const applyPromo = async () => {
     const code = promoCode.trim();
@@ -56,7 +82,7 @@ export default function PanierScreen({ navigation }) {
     <View style={S.container}>
       <TopBar title={c.title} showBack onBackPress={() => navigation.goBack()} />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
         {/* Restaurant Header */}
         <View style={S.restaurantHeader}>
           <Text style={S.restaurantName}>{restaurant?.name}</Text>
@@ -94,11 +120,23 @@ export default function PanierScreen({ navigation }) {
                   <View style={S.itemFooter}>
                     <Text style={S.itemPrice}>{item.price.toLocaleString()} FCFA</Text>
                     <View style={S.qtyControl}>
-                      <TouchableOpacity style={S.qtyBtn} onPress={() => updateQty(item.id, -1)}>
+                      <TouchableOpacity
+                        style={S.qtyBtn}
+                        onPress={() => updateQty(item.id, -1)}
+                        hitSlop={QTY_HIT_SLOP}
+                        accessibilityRole="button"
+                        accessibilityLabel={item.qty <= 1 ? tr('Retirer {name} du panier', { name: item.name }) : tr('Diminuer la quantité')}
+                      >
                         <Text style={S.qtyBtnText}>−</Text>
                       </TouchableOpacity>
                       <Text style={S.qtyValue}>{item.qty}</Text>
-                      <TouchableOpacity style={S.qtyBtn} onPress={() => updateQty(item.id, 1)}>
+                      <TouchableOpacity
+                        style={S.qtyBtn}
+                        onPress={() => updateQty(item.id, 1)}
+                        hitSlop={QTY_HIT_SLOP}
+                        accessibilityRole="button"
+                        accessibilityLabel={tr('Augmenter la quantité')}
+                      >
                         <Text style={S.qtyBtnText}>+</Text>
                       </TouchableOpacity>
                     </View>
@@ -164,24 +202,29 @@ export default function PanierScreen({ navigation }) {
               </View>
             </View>
 
-            {/* Payment button */}
-            <TouchableOpacity style={S.paymentBtn} onPress={() => navigation.navigate('AdresseLivraison')}>
-              <Text style={S.paymentBtnText}>{c.checkout}</Text>
-              <Text style={S.paymentBtnArrow}>→</Text>
-            </TouchableOpacity>
-
-            {/* Delivery info */}
-            <View style={S.deliveryInfoCard}>
-              <Ionicons name="time-outline" size={24} color={C.charcoal} />
-              <View style={S.deliveryInfoText}>
-                <Text style={S.deliveryInfoTitle}>{c.etaTitle}</Text>
-                <Text style={S.deliveryInfoSubtext}>{c.etaValue}</Text>
+            {/* Délai : celui que déclare le restaurant (préparation), plus
+                un « 25-35 minutes » écrit en dur pour tous. Masqué sans donnée. */}
+            {restaurant?.time ? (
+              <View style={S.deliveryInfoCard}>
+                <Ionicons name="time-outline" size={24} color={C.charcoal} />
+                <View style={S.deliveryInfoText}>
+                  <Text style={S.deliveryInfoTitle}>{tr('Préparation estimée')}</Text>
+                  <Text style={S.deliveryInfoSubtext}>{restaurant.time}</Text>
+                </View>
               </View>
-            </View>
+            ) : null}
           </View>
         </View>
       </ScrollView>
 
+      {/* Action principale fixée en bas : elle était au fond du défilement,
+          après les plats, le code promo et le résumé. */}
+      <View style={[S.checkoutBar, { paddingBottom: insets.bottom + 12 }]}>
+        <TouchableOpacity style={S.paymentBtn} onPress={() => navigation.navigate('AdresseLivraison')}>
+          <Text style={S.paymentBtnText}>{c.checkout} · {total.toLocaleString()} FCFA</Text>
+          <Text style={S.paymentBtnArrow}>→</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -349,8 +392,8 @@ const styles = (C) => StyleSheet.create({
     paddingVertical: 4,
   },
   qtyBtn: {
-    width: 24,
-    height: 24,
+    width: 32,
+    height: 32,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -447,8 +490,19 @@ const styles = (C) => StyleSheet.create({
     fontFamily: Fonts.epilogue.bold,
     color: C.darkGreen,
   },
+  checkoutBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    backgroundColor: C.cream,
+    borderTopWidth: 1,
+    borderTopColor: C.offWhite,
+  },
   paymentBtn: {
-    height: 68,
+    minHeight: 56,
     backgroundColor: C.darkGreen,
     borderRadius: 16,
     flexDirection: 'row',

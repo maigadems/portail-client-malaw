@@ -135,7 +135,8 @@ export function toMenuItemCard(m) {
     desc: m.description ?? '',
     price: m.price,
     time: `${m.prepTimeMin ?? 20} min`,
-    rating: m.rating ?? 4.5,
+    // Pas de note inventée : null tant que le serveur n'en fournit pas.
+    rating: m.rating ?? null,
     emoji: dishEmoji(m),
     image: imageSource(m.imageUrl),
     popular: !!m.isPopular,

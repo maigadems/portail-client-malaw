@@ -35,6 +35,9 @@ const StarRow = ({ value, onChange, size = 40, disabled }) => {
  * POST /orders/:id/review — c'est ce qui alimente l'écran « Évaluations »
  * de l'app livreur.
  */
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function EvaluationScreen({ navigation, route }) {
   const tr = useTr();
   const C = useColors();
@@ -137,7 +140,7 @@ export default function EvaluationScreen({ navigation, route }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{tr('Évaluer la commande')}</Text>

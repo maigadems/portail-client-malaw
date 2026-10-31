@@ -9,6 +9,10 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { sendOtp, verifyOtp, updateProfile, OTP_LENGTH } from '../api/auth';
 import { uploadAvatar } from '../api/uploads';
+import { tr } from '../i18n/tr';
+
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function OTPScreen({ navigation, route }) {
   const C = useColors();
@@ -150,7 +154,7 @@ export default function OTPScreen({ navigation, route }) {
       <View style={[S.container, { paddingTop: insets.top }]}>
 
         {/* Back */}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} style={S.backBtn} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
 

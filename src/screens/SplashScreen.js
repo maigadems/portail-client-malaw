@@ -4,8 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import MalawLogo from '../components/MalawLogo';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredUser } from '../api/client';
 import { useTr } from '../context/LanguageContext';
+
+/** Posé par le premier écran d'onboarding ; jamais effacé à la déconnexion. */
+export const ONBOARDING_SEEN_KEY = '@malaw/onboardingSeen';
 
 export default function SplashScreen({ navigation }) {
   const tr = useTr();
@@ -29,12 +33,20 @@ export default function SplashScreen({ navigation }) {
     // saute directement à l'app plutôt que de rejouer Onboarding/Connexion
     // à chaque relance — sans ça, l'utilisateur devait se reconnecter après
     // chaque reload alors que sa session locale restait valide.
+    //
+    // L'onboarding ne se montre qu'une fois par installation : il était
+    // rejoué à chaque déconnexion. Et l'attente est réduite au temps de
+    // l'animation du logo (≈ 1 s) : 2,5 s fixes à chaque ouverture, en plus
+    // de l'écran de démarrage natif, c'était long sur un téléphone lent.
     let active = true;
     const timer = setTimeout(async () => {
-      const user = await getStoredUser().catch(() => null);
+      const [user, seen] = await Promise.all([
+        getStoredUser().catch(() => null),
+        AsyncStorage.getItem(ONBOARDING_SEEN_KEY).catch(() => null),
+      ]);
       if (!active) return;
-      navigation.replace(user ? 'Main' : 'Onboarding1');
-    }, 2500);
+      navigation.replace(user ? 'Main' : seen ? 'Connexion' : 'Onboarding1');
+    }, 1000);
     return () => { active = false; clearTimeout(timer); };
   }, []);
 

@@ -11,7 +11,7 @@ import { getOrder, getOrderHistory } from '../api/orders';
 import { imageSource } from '../api/restaurants';
 import { orderDisplayStatus, isOrderTrackable, needsOnlinePayment } from '../api/tracking';
 import { paymentLabelFor } from '../constants/payments';
-import { dateLocale } from '../i18n/tr';
+import { dateLocale, tr } from '../i18n/tr';
 
 /**
  * Fiche d'une commande passée.
@@ -37,6 +37,9 @@ function formatTime(value) {
   if (!value) return '';
   return new Date(value).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 }
+
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function DetailCommandeScreen({ navigation, route }) {
   const C = useColors();
@@ -87,7 +90,7 @@ export default function DetailCommandeScreen({ navigation, route }) {
 
   const header = (
     <View style={S.topBar}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()} style={S.backBtn}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()} style={S.backBtn}>
         <Text style={S.backIcon}>←</Text>
       </TouchableOpacity>
       <Text style={S.topBarTitle}>{o.detailTitle}</Text>

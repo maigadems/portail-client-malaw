@@ -18,7 +18,7 @@ import { useCart } from '../context/CartContext';
 import { useLang } from '../context/LanguageContext';
 import { getOrder, getPaymentUrl, simulatePayment } from '../api/orders';
 import { Alert } from '../components/AppAlert';
-import { dateLocale } from '../i18n/tr';
+import { dateLocale, tr } from '../i18n/tr';
 
 /**
  * Règlement Wave / Orange Money chez le prestataire, puis vérification du
@@ -48,6 +48,9 @@ const POLL_ATTEMPTS = 5;
 function isStubUrl(url) {
   return typeof url === 'string' && url.includes('pay.unitech.sn/stub');
 }
+
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function PaiementScreen({ navigation, route }) {
   const C = useColors();
@@ -259,7 +262,7 @@ export default function PaiementScreen({ navigation, route }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={handleAbandon} disabled={busy}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={handleAbandon} disabled={busy}>
           <Text style={[S.backIcon, busy && S.disabled]}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{pay.title}</Text>
@@ -390,7 +393,7 @@ export default function PaiementScreen({ navigation, route }) {
       >
         <View style={[S.container, { paddingTop: insets.top }]}>
           <View style={S.header}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={closeWebview}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={closeWebview}>
               <Text style={S.backIcon}>←</Text>
             </TouchableOpacity>
             <Text style={S.headerTitle}>{pay.webviewTitle}</Text>

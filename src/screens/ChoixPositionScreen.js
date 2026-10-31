@@ -35,6 +35,9 @@ const DEFAULT_DELTA = 0.006;
  * L'adresse se résout automatiquement à l'arrêt de la carte, puis « Suivant »
  * passe au choix du type d'enregistrement.
  */
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function ChoixPositionScreen({ navigation, route }) {
   const tr = useTr();
   const C = useColors();
@@ -284,7 +287,7 @@ export default function ChoixPositionScreen({ navigation, route }) {
       <View style={[S.topBar, { paddingTop: insets.top + 8 }]}>
         <Text style={S.screenTitle}>{tr('Choisir l\'adresse')}</Text>
         <View style={S.searchCard}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} style={S.backBtn} onPress={() => navigation.goBack()}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} style={S.backBtn} onPress={() => navigation.goBack()}>
             <Text style={S.backIcon}>←</Text>
           </TouchableOpacity>
           {/* Toujours affichée : la masquer sur la foi d'un appel de

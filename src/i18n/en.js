@@ -164,6 +164,26 @@ export const EN = {
   'Retirer un {name}': 'Remove one {name}',
   'Ajouter un {name}': 'Add one {name}',
 
+  // Plat et panier
+  '{dish} chez {restaurant} sur Malaw : {link}': '{dish} at {restaurant} on Malaw: {link}',
+  'Voir le panier ({n})': 'View cart ({n})',
+  'Diminuer la quantité': 'Decrease quantity',
+  'Augmenter la quantité': 'Increase quantity',
+  'Ajouté !': 'Added!',
+  'Retirer {name} du panier': 'Remove {name} from cart',
+  'Préparation estimée': 'Estimated preparation',
+
+  // Onboarding
+  'Le goût du pays': 'A taste of home',
+  'Découvrez les meilleures saveurs locales, livrées chez vous': 'Discover the best local flavours, delivered to you',
+  'Une sélection rigoureuse des meilleurs restaurants': 'A careful selection of the best restaurants',
+
+  // Déconnexion
+  'Se déconnecter ?': 'Log out?',
+  'Votre panier en cours sera vidé.': 'Your current cart will be emptied.',
+  'Annuler': 'Cancel',
+  'Se déconnecter': 'Log out',
+
   // Commandes (recommander)
   'Remplacer votre panier ?': 'Replace your cart?',
   'Votre panier actuel ({restaurant}) sera remplacé par cette commande.': 'Your current cart ({restaurant}) will be replaced by this order.',

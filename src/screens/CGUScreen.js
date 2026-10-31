@@ -19,6 +19,9 @@ const sections = (tr) => [
   { title: tr('9. Droit applicable'), body: tr("Les présentes CGU sont soumises au droit sénégalais. Tout litige relatif à leur interprétation ou exécution relève de la compétence exclusive des tribunaux de Dakar, Sénégal.") },
 ];
 
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function CGUScreen({ navigation }) {
   const tr = useTr();
   const C = useColors();
@@ -27,7 +30,7 @@ export default function CGUScreen({ navigation }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()} style={S.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()} style={S.backBtn}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{tr('Conditions Générales')}</Text>

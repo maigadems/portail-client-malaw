@@ -12,6 +12,9 @@ import { createOrder, getOrder, newIdempotencyKey } from '../api/orders';
 import { paymentById, isOnlinePayment } from '../constants/payments';
 import { Alert } from '../components/AppAlert';
 
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function RecapCommandeScreen({ navigation }) {
   const C = useColors();
   const S = styles(C);
@@ -133,7 +136,7 @@ export default function RecapCommandeScreen({ navigation }) {
     <View style={[S.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{tr('Récapitulatif')}</Text>

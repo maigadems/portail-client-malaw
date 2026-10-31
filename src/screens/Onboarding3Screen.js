@@ -69,7 +69,7 @@ export default function Onboarding3Screen({ navigation }) {
       {/* Text */}
       <View style={S.textBlock}>
         <Text style={S.heading}>{tr('Qualité Premium')}</Text>
-        <Text style={S.subtext}>Une sélection rigoureuse des{'\n'}meilleurs restaurants</Text>
+        <Text style={S.subtext}>{tr('Une sélection rigoureuse des meilleurs restaurants')}</Text>
       </View>
 
       {/* Progress */}

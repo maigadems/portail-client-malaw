@@ -5,7 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
-import { useLang } from '../context/LanguageContext';
+import { useLang, useTr } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
 import { useUser, formatPhone } from '../hooks/useUser';
 import { logout, updateProfile } from '../api/auth';
@@ -20,6 +20,7 @@ export default function ProfilScreen({ navigation }) {
   const C = useColors();
   const S = styles(C);
   const { t } = useLang();
+  const tr = useTr();
   const p = t.profile;
   const { user, reload } = useUser();
   // Préférences du compte : `null` tant qu'elles ne sont pas chargées, pour
@@ -95,16 +96,21 @@ export default function ProfilScreen({ navigation }) {
     }
   };
 
-  const handleLogout = async () => {
-    // Retrait de l'appareil avant logout() : après, il n'y a plus de jeton
-    // pour autoriser l'appel et le serveur continuerait de pousser les
-    // commandes du compte précédent sur ce téléphone.
-    await unregisterPushDevice();
-    // logout() efface toujours la session locale même si l'appel serveur
-    // échoue — on quitte donc systématiquement vers Connexion, jamais
-    // bloqué par une erreur réseau ou un token périmé.
-    await logout();
-    navigation.reset({ index: 0, routes: [{ name: 'Connexion' }] });
+  // Confirmation d'abord : un tap accidentel déconnectait et vidait le panier.
+  // logout() retire aussi l'appareil des notifications et rend la main
+  // aussitôt, même hors ligne.
+  const handleLogout = () => {
+    Alert.alert(tr('Se déconnecter ?'), tr('Votre panier en cours sera vidé.'), [
+      { text: tr('Annuler'), style: 'cancel' },
+      {
+        text: tr('Se déconnecter'),
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+          navigation.reset({ index: 0, routes: [{ name: 'Connexion' }] });
+        },
+      },
+    ]);
   };
 
   const handleChangeAvatar = async () => {

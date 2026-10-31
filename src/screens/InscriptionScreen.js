@@ -11,6 +11,9 @@ import { normalizeSenegalPhone } from '../utils/phone';
 import { pickAvatar } from '../utils/pickAvatar';
 import { useTr } from '../context/LanguageContext';
 
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function InscriptionScreen({ navigation }) {
   const tr = useTr();
   const C = useColors();
@@ -89,7 +92,7 @@ export default function InscriptionScreen({ navigation }) {
         <View style={S.bgDecorGreen} />
 
         {/* Retour vers Connexion */}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.navigate('Connexion')}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} style={S.backBtn} onPress={() => navigation.navigate('Connexion')}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
 

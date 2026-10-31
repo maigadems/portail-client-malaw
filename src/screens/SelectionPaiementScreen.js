@@ -7,6 +7,9 @@ import { useCart } from '../context/CartContext';
 import { PAYMENT_METHODS, paymentById } from '../constants/payments';
 import { useTr } from '../context/LanguageContext';
 
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function SelectionPaiementScreen({ navigation }) {
   const tr = useTr();
   const C = useColors();
@@ -33,7 +36,7 @@ export default function SelectionPaiementScreen({ navigation }) {
     <View style={[S.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{tr('Mode de paiement')}</Text>

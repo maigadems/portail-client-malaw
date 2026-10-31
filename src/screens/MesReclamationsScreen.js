@@ -6,7 +6,7 @@ import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { listMyDisputes, getDispute, DISPUTE_CATEGORIES, DISPUTE_STATUS_LABELS } from '../api/disputes';
-import { dateLocale } from '../i18n/tr';
+import { dateLocale, tr } from '../i18n/tr';
 
 /**
  * Suivi des réclamations du client.
@@ -34,6 +34,9 @@ function formatDate(value) {
     day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
+
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function MesReclamationsScreen({ navigation }) {
   const C = useColors();
@@ -88,7 +91,7 @@ export default function MesReclamationsScreen({ navigation }) {
 
   const topBar = (title, onBack) => (
     <View style={S.topBar}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={onBack} style={S.backBtn}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={onBack} style={S.backBtn}>
         <Text style={S.backIcon}>←</Text>
       </TouchableOpacity>
       <Text style={S.topBarTitle}>{title}</Text>

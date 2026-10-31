@@ -17,7 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getColors, Fonts } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
-import { useLang } from '../context/LanguageContext';
+import { useLang, useTr } from '../context/LanguageContext';
+import { SUPPORT_PHONE_LABEL, SUPPORT_TEL_URL, BUG_REPORT_URL } from '../constants/support';
 import MalawLogo from '../components/MalawLogo';
 import { useUser, formatPhone } from '../hooks/useUser';
 import { logout, deleteAccount, PIN_LENGTH } from '../api/auth';
@@ -94,6 +95,7 @@ export default function ParametresScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { isDark, toggleTheme } = useTheme();
   const { lang, t, setLang } = useLang();
+  const tr = useTr();
   const Colors = getColors(isDark);
   const s = t.settings;
   const { user } = useUser();
@@ -159,13 +161,21 @@ export default function ParametresScreen({ navigation }) {
       .catch((e) => Alert.alert(s.preferences, e.message));
   };
 
-  const handleLogout = async () => {
-    // Retrait de l'appareil d'abord : après `logout()` il n'y a plus de jeton
-    // pour autoriser l'appel, et le serveur pousserait encore les commandes
-    // du compte précédent sur ce téléphone.
-    await unregisterPushDevice();
-    await logout();
-    navigation.replace('Connexion');
+  // Confirmation d'abord : un tap accidentel déconnectait et vidait le panier.
+  // logout() retire aussi l'appareil des notifications, sans attendre le
+  // réseau.
+  const handleLogout = () => {
+    Alert.alert(tr('Se déconnecter ?'), tr('Votre panier en cours sera vidé.'), [
+      { text: tr('Annuler'), style: 'cancel' },
+      {
+        text: tr('Se déconnecter'),
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+          navigation.reset({ index: 0, routes: [{ name: 'Connexion' }] });
+        },
+      },
+    ]);
   };
 
   const closeDelete = () => {
@@ -258,35 +268,30 @@ export default function ParametresScreen({ navigation }) {
           <RowSwitch Colors={Colors} icon="moon-outline" label={s.darkMode} value={isDark} onToggle={toggleTheme} />
         </Section>
 
-        {/* Security */}
+        {/* Security — « Biométrie » et « Double authentification » (bientôt
+            disponibles) ont été retirés : des options qui ne font rien se
+            lisent comme une panne. */}
         <Section Colors={Colors} title={s.security}>
-          <RowSwitch Colors={Colors} icon="finger-print-outline" label={s.biometric} value={false} onToggle={() => {}} disabled soon={s.biometricSoon} />
-          <View style={styles(Colors).rowDivider} />
           <RowLink Colors={Colors} icon="key-outline" label={s.changePassword} onPress={() => navigation.navigate('ResetPassword')} />
-          <View style={styles(Colors).rowDivider} />
-          <RowLink Colors={Colors} icon="shield-checkmark-outline" label={s.twoFactor} value={s.twoFactorStatus} onPress={() => Alert.alert('2FA', s.twoFactorAlert)} />
         </Section>
 
-        {/* Legal */}
+        {/* Legal — « Cookies » ne menait qu'à une alerte ; « Mes données »
+            ouvre la politique de confidentialité, qui permet d'exercer ses
+            droits (accès, rectification, suppression). */}
         <Section Colors={Colors} title={s.legal}>
           <RowLink Colors={Colors} icon="document-text-outline" label={s.cgu} onPress={() => navigation.navigate('CGU')} />
           <View style={styles(Colors).rowDivider} />
           <RowLink Colors={Colors} icon="lock-closed-outline" label={s.privacy} onPress={() => navigation.navigate('Confidentialite')} />
           <View style={styles(Colors).rowDivider} />
-          <RowLink Colors={Colors} icon="ellipse-outline" label={s.cookies} onPress={() => Alert.alert('Cookies', s.cookiesAlert)} />
-          <View style={styles(Colors).rowDivider} />
-          <RowLink Colors={Colors} icon="bar-chart-outline" label={s.myData} onPress={() => Alert.alert(s.dataAlertTitle, s.dataAlert)} />
+          <RowLink Colors={Colors} icon="bar-chart-outline" label={s.myData} onPress={() => navigation.navigate('Confidentialite')} />
         </Section>
 
-        {/* Support */}
+        {/* Support — « FAQ » et « Noter l'app » (des alertes sans contenu)
+            retirés ; le numéro est celui du service client. */}
         <Section Colors={Colors} title={s.support}>
-          <RowLink Colors={Colors} icon="help-circle-outline" label={s.faq} onPress={() => Alert.alert('FAQ', s.faqAlert)} />
+          <RowLink Colors={Colors} icon="call-outline" label={s.contact} value={SUPPORT_PHONE_LABEL} onPress={() => Linking.openURL(SUPPORT_TEL_URL).catch(() => {})} />
           <View style={styles(Colors).rowDivider} />
-          <RowLink Colors={Colors} icon="call-outline" label={s.contact} onPress={() => Linking.openURL('tel:+221338001234')} />
-          <View style={styles(Colors).rowDivider} />
-          <RowLink Colors={Colors} icon="star-outline" label={s.rateApp} onPress={() => Alert.alert(s.rateAlertTitle, s.rateAlert)} />
-          <View style={styles(Colors).rowDivider} />
-          <RowLink Colors={Colors} icon="bug-outline" label={s.reportBug} onPress={() => Linking.openURL('mailto:bugs@malaw.sn?subject=Bug%20App%20Malaw')} />
+          <RowLink Colors={Colors} icon="bug-outline" label={s.reportBug} onPress={() => Linking.openURL(BUG_REPORT_URL).catch(() => {})} />
         </Section>
 
         {/* Danger zone */}

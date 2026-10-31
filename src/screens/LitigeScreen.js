@@ -9,11 +9,14 @@ import { useCart } from '../context/CartContext';
 import { createDispute, DISPUTE_CATEGORIES, DISPUTE_STATUS_LABELS } from '../api/disputes';
 import { listMyOrders } from '../api/orders';
 import { Alert } from '../components/AppAlert';
-import { dateLocale } from '../i18n/tr';
+import { dateLocale, tr } from '../i18n/tr';
 
 // Nombre de commandes proposées au choix quand l'écran est ouvert sans
 // commande : au-delà, le client ne signale plus « à chaud ».
 const PICKER_SIZE = 10;
+
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function LitigeScreen({ navigation, route }) {
   const C = useColors();
@@ -123,7 +126,7 @@ export default function LitigeScreen({ navigation, route }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{l.title}</Text>

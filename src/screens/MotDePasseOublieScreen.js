@@ -7,12 +7,16 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { sendOtp, PIN_LENGTH } from '../api/auth';
 import { normalizeSenegalPhone } from '../utils/phone';
+import { tr } from '../i18n/tr';
 
 /**
  * « Code PIN oublié » — pré-connexion. L'utilisateur saisit son numéro et un
  * nouveau PIN ; l'écran OTP vérifie le téléphone et le backend redéfinit le
  * PIN (verify-otp avec `pin` = flux de reset sur téléphone vérifié).
  */
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function MotDePasseOublieScreen({ navigation }) {
   const C = useColors();
   const S = styles(C);
@@ -47,7 +51,7 @@ export default function MotDePasseOublieScreen({ navigation }) {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[S.container, { paddingTop: insets.top }]}>
         <View style={S.decorCircle} />
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={S.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} style={S.backBtn} onPress={() => navigation.goBack()}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
 

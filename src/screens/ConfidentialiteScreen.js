@@ -32,6 +32,9 @@ const rights = (tr) => [
   { label: tr('Opposition au traitement'), mailSubject: 'Droit d’opposition' },
 ];
 
+// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
+const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+
 export default function ConfidentialiteScreen({ navigation }) {
   const tr = useTr();
   const C = useColors();
@@ -40,7 +43,7 @@ export default function ConfidentialiteScreen({ navigation }) {
   return (
     <View style={[S.container, { paddingTop: insets.top }]}>
       <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} onPress={() => navigation.goBack()} style={S.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()} style={S.backBtn}>
           <Text style={S.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={S.headerTitle}>{tr('Confidentialité')}</Text>

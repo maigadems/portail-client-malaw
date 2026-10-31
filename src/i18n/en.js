@@ -15,9 +15,7 @@ export const EN = {
   'Commande': 'Order',
   'Paiement': 'Payment',
   'Adresse': 'Address',
-  'Récap': 'Summary',
   'Livraison': 'Delivery',
-  'Total': 'Total',
   'Favoris': 'Favourites',
   'Une erreur est survenue.': 'Something went wrong.',
   'Connectez-vous pour enregistrer vos restaurants préférés.': 'Log in to save your favourite restaurants.',
@@ -164,6 +162,17 @@ export const EN = {
   'Retirer un {name}': 'Remove one {name}',
   'Ajouter un {name}': 'Add one {name}',
 
+  // Accueil, adresse, profil (audit UX)
+  'Commande en cours · {restaurant}': 'Order in progress · {restaurant}',
+  'Paiement en attente — touchez pour payer': 'Payment pending — tap to pay',
+  'Livraison offerte': 'Free delivery',
+  'Choisissez une adresse': 'Choose an address',
+  'Indications pour le livreur': 'Directions for the courier',
+  'Ex : portail bleu, 2e étage, en face de la pharmacie (facultatif)': 'E.g. blue gate, 2nd floor, opposite the pharmacy (optional)',
+  'Impossible de charger vos adresses enregistrées.': 'Could not load your saved addresses.',
+  'Mes favoris': 'My favourites',
+  'Mes réclamations': 'My claims',
+  'Aide et support · {phone}': 'Help and support · {phone}',
   // Plat et panier
   '{dish} chez {restaurant} sur Malaw : {link}': '{dish} at {restaurant} on Malaw: {link}',
   'Voir le panier ({n})': 'View cart ({n})',
@@ -284,13 +293,6 @@ export const EN = {
   'Recherche en cours…': 'Searching…',
 
   // Choix du paiement
-  'Mode de paiement': 'Payment method',
-  'Résumé commande': 'Order summary',
-  'Choisissez votre moyen de paiement': 'Choose your payment method',
-  'Vous serez redirigé vers la page de paiement.': 'You will be redirected to the payment page.',
-  'Aucun prélèvement maintenant.': 'Nothing is charged now.',
-  'Via {method}': 'With {method}',
-  'Voir le récapitulatif': 'View summary',
 
   // Localisation et photos
   'Autoriser la localisation': 'Allow location',

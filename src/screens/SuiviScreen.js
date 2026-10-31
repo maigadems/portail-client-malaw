@@ -25,6 +25,7 @@ import {
   needsOnlinePayment,
 } from '../api/tracking';
 import { cancelOrder } from '../api/orders';
+import { useNetworkStatus } from '../components/OfflineBanner';
 import { getRoute } from '../api/geo';
 import { staticMapUri } from '../api/staticMap';
 import { paymentLabelFor } from '../constants/payments';
@@ -54,7 +55,8 @@ export default function SuiviScreen({ navigation }) {
   const { t } = useLang();
   const tr = t.tracking;
   const { lastOrder, setLastOrder } = useCart();
-  const { order: activeOrder, courierPosition, loading, trackOrder, stopTracking } = useActiveOrder();
+  const { order: activeOrder, courierPosition, loading, trackOrder, stopTracking, refresh } = useActiveOrder();
+  const isOnline = useNetworkStatus();
   const [cancelling, setCancelling] = useState(false);
 
   // La commande ouverte depuis l'historique n'est pas forcément celle que le
@@ -151,6 +153,17 @@ export default function SuiviScreen({ navigation }) {
         <View style={S.emptyWrap}>
           {loading ? (
             <ActivityIndicator color={C.darkGreen} />
+          ) : !isOnline ? (
+            // Hors ligne, « aucune commande en cours » faisait croire au
+            // client que sa commande avait disparu.
+            <>
+              <Text style={S.emptyIcon}>📡</Text>
+              <Text style={S.emptyTitle}>{tr.offlineTitle}</Text>
+              <Text style={S.emptySub}>{tr.offlineSub}</Text>
+              <TouchableOpacity style={S.emptyBtn} onPress={() => { void refresh(); }} accessibilityRole="button">
+                <Text style={S.emptyBtnText}>{tr.retry}</Text>
+              </TouchableOpacity>
+            </>
           ) : (
             <>
               <Text style={S.emptyIcon}>📦</Text>

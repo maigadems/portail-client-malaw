@@ -28,8 +28,16 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const cart = useCart();
   const [addresses, setAddresses] = useState([]);
+  // Échec du chargement des adresses enregistrées : il était muet, et le
+  // client croyait les avoir perdues.
+  const [addressesError, setAddressesError] = useState(null);
+  const [addressesKey, setAddressesKey] = useState(0);
   const [selected, setSelected] = useState(cart.address?.id ?? null);
   const [saving, setSaving] = useState(false);
+  // Indications pour le livreur (portail, étage, repère) quand on livre à sa
+  // position ou à un point de la carte : à Dakar, c'est souvent ce qui permet
+  // de trouver le client. Jointes à la ligne d'adresse que voit le livreur.
+  const [landmark, setLandmark] = useState('');
 
   // ─── Position GPS ─────────────────────────────────────────────────────────
   const [gps, setGps] = useState(null);            // position de l'appareil
@@ -153,16 +161,20 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      setAddressesError(null);
       listAddresses()
         .then((items) => {
           if (!active) return;
           setAddresses(items);
           setSelected((prev) => prev ?? (items.length ? items[0].id : null));
         })
-        .catch(() => {});
+        .catch((e) => { if (active) setAddressesError(e.message); });
       return () => { active = false; };
-    }, [])
+    }, [addressesKey])
   );
+
+  /** Ligne d'adresse transmise au livreur, avec les indications saisies. */
+  const withLandmark = (line) => (landmark.trim() ? `${line} — ${landmark.trim()}` : line);
 
   /** Un lieu de la carte, coché « enregistrer ». */
   const willSaveNew = !!pickedOption && selected === pickedOption.id && saveIt;
@@ -180,7 +192,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         // le nom qu'il a choisi, et sert de destination pour cette commande.
         saved = await createAddress({
           label: newName.trim(),
-          line: addr.line,
+          line: withLandmark(addr.line),
           latitude: addr.latitude,
           longitude: addr.longitude,
         });
@@ -198,7 +210,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         // elle que reçoit le livreur et qui sert au calcul d'itinéraire.
         saved = await createAddress({
           label: 'Livraison ponctuelle',
-          line: addr.line,
+          line: withLandmark(addr.line),
           latitude: addr.latitude,
           longitude: addr.longitude,
         });
@@ -210,13 +222,14 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
       } else if (currentPositionOption && selected === currentPositionOption.id) {
         // « Ma position » : persistée à la volée, au point GPS d'aujourd'hui
         // (jamais celui d'une commande précédente).
-        saved = await saveCurrentPosition(addr);
+        saved = await saveCurrentPosition({ ...addr, line: withLandmark(addr.line) });
       } else {
         // Adresse déjà enregistrée : rien à créer.
         saved = addr;
       }
       cart.setAddress(saved);
-      navigation.navigate('SelectionPaiement');
+      // Le moyen de paiement se choisit sur le récapitulatif (étape fusionnée).
+      navigation.navigate('RecapCommande');
     } catch (e) {
       Alert.alert(tr('Adresse'), e.message);
     } finally {
@@ -237,13 +250,13 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
 
       {/* Step indicator */}
       <View style={S.stepBar}>
-        {[tr('Adresse'), tr('Paiement'), tr('Récap')].map((s, i) => (
+        {[tr('Adresse'), tr('Paiement')].map((s, i) => (
           <View key={s} style={S.stepItem}>
             <View style={[S.stepCircle, i === 0 && S.stepCircleActive]}>
               <Text style={[S.stepNum, i === 0 && S.stepNumActive]}>{i + 1}</Text>
             </View>
             <Text style={[S.stepLabel, i === 0 && S.stepLabelActive]}>{s}</Text>
-            {i < 2 && <View style={S.stepLine} />}
+            {i < 1 && <View style={S.stepLine} />}
           </View>
         ))}
       </View>
@@ -258,7 +271,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
             <>
               <Text style={S.mapEmoji}>🗺️</Text>
               <Text style={S.mapText}>
-                {locating ? 'Localisation…' : 'Choisissez une adresse'}
+                {locating ? tr('Localisation en cours…') : tr('Choisissez une adresse')}
               </Text>
             </>
           )}
@@ -367,6 +380,34 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
           </TouchableOpacity>
         )}
 
+        {/* Indications pour le livreur — pour une adresse non enregistrée
+            (position ou point de carte) : les adresses du carnet portent
+            déjà les leurs (éditeur d'adresse). */}
+        {(selected === 'tpl-current' || selected === 'map-picked') && (
+          <View style={S.sectionBlock}>
+            <Text style={S.sectionTitle}>{tr('Indications pour le livreur')}</Text>
+            <TextInput
+              style={S.nameInput}
+              placeholder={tr('Ex : portail bleu, 2e étage, en face de la pharmacie (facultatif)')}
+              placeholderTextColor={C.placeholder}
+              value={landmark}
+              onChangeText={setLandmark}
+              maxLength={150}
+            />
+          </View>
+        )}
+
+        {addressesError ? (
+          <View style={S.addrErrorBox}>
+            <Text style={S.addrErrorText}>
+              {tr('Impossible de charger vos adresses enregistrées.')} {addressesError}
+            </Text>
+            <TouchableOpacity onPress={() => setAddressesKey((k) => k + 1)} accessibilityRole="button" style={S.addrRetryBtn}>
+              <Text style={S.addrRetryText}>{tr('Réessayer')}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {/* Adresses enregistrées */}
         {addresses.length > 0 && (
           <View style={S.sectionBlock}>
@@ -429,6 +470,10 @@ const styles = (C) => StyleSheet.create({
   stepLabel: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.placeholder },
   stepLabelActive: { color: C.darkGreen },
   stepLine: { width: 32, height: 2, backgroundColor: C.mediumGray, marginHorizontal: 4 },
+  addrErrorBox: { gap: 8, padding: 14, borderRadius: 14, backgroundColor: '#FEF2F2' },
+  addrErrorText: { fontSize: 13, fontFamily: Fonts.manrope.semiBold, color: '#991B1B', lineHeight: 19 },
+  addrRetryBtn: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center' },
+  addrRetryText: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: C.darkGreen, textDecorationLine: 'underline' },
   mapPlaceholder: { height: 160, backgroundColor: '#D1FAE5', borderRadius: 20, justifyContent: 'center', alignItems: 'center', gap: 8, position: 'relative', overflow: 'hidden' },
   mapEmoji: { fontSize: 48, opacity: 0.3 },
   mapText: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.darkGreen, opacity: 0.5 },

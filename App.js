@@ -30,6 +30,7 @@ import SessionExpiredModal from './src/components/SessionExpiredModal';
 import AppAlertHost from './src/components/AppAlert';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import OfflineBanner from './src/components/OfflineBanner';
+import NotificationRouter from './src/components/NotificationRouter';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { LanguageProvider } from './src/context/LanguageContext';
 import { CartProvider } from './src/context/CartContext';
@@ -43,6 +44,8 @@ function Root() {
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <AppNavigator />
+      {/* Tap sur une notification push → la commande concernée. */}
+      <NotificationRouter />
       <SessionExpiredModal />
       {/* Hôte des boîtes de dialogue : monté après le navigateur pour
           s'afficher au-dessus de n'importe quel écran. */}

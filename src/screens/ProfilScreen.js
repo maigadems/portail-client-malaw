@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Switch, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Switch, Image, ActivityIndicator, Linking } from 'react-native';
+import { SUPPORT_PHONE_LABEL, SUPPORT_TEL_URL } from '../constants/support';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -337,8 +338,14 @@ export default function ProfilScreen({ navigation }) {
             ont été retirés : ils n'avaient aucune destination, et un chevron
             qui ne mène nulle part se lit comme une panne. */}
         <View style={S.footerLinks}>
+          {/* Carrefour du compte : réclamations, favoris et aide n'étaient
+              accessibles que par des chemins détournés (détail d'une
+              commande, icône de l'accueil, bas des Paramètres). */}
           {[
             { icon: 'notifications-outline', label: p.myNotifications, badge: unread, onPress: () => navigation.navigate('Notifications') },
+            { icon: 'heart-outline', label: tr('Mes favoris'), onPress: () => navigation.navigate('Favoris') },
+            { icon: 'chatbubble-ellipses-outline', label: tr('Mes réclamations'), onPress: () => navigation.navigate('MesReclamations') },
+            { icon: 'call-outline', label: tr('Aide et support · {phone}', { phone: SUPPORT_PHONE_LABEL }), onPress: () => Linking.openURL(SUPPORT_TEL_URL).catch(() => {}) },
             { icon: 'settings-outline', label: p.settings, onPress: () => navigation.navigate('Parametres') },
             { icon: 'log-out-outline', label: p.logout, danger: true, onPress: handleLogout },
           ].map((link, i) => (

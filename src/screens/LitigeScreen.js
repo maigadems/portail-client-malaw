@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -68,12 +68,17 @@ export default function LitigeScreen({ navigation, route }) {
 
   const canSubmit = !!order?.id && !!category && description.trim().length >= 10 && !loading;
 
+  const submitting = useRef(false);
   const handleSubmit = async () => {
+    // Verrou synchrone : `loading` n'est vu qu'au rendu suivant, et un double
+    // appui envoyait une 2e réclamation, refusée avec un message d'erreur.
+    if (submitting.current) return;
     if (!order?.id) {
       Alert.alert(l.title, l.noOrder);
       return;
     }
     const chosen = DISPUTE_CATEGORIES.find((c) => c.value === category);
+    submitting.current = true;
     setLoading(true);
     try {
       const created = await createDispute(order.id, {
@@ -87,6 +92,7 @@ export default function LitigeScreen({ navigation, route }) {
     } catch (e) {
       Alert.alert(l.title, e?.message ?? l.submitError);
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };

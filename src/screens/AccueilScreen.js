@@ -15,6 +15,9 @@ import { reverseGeocode } from '../api/geo';
 import { askLocationPermission } from '../utils/askLocation';
 import { POSTICHES } from '../constants/postiches';
 import { useTr } from '../context/LanguageContext';
+import { useActiveOrder } from '../context/OrderContext';
+import { useCart } from '../context/CartContext';
+import { needsOnlinePayment } from '../api/tracking';
 
 const HERO_IMAGES = [
   require('../../assets/images/riz-rouge-au-poulet.webp'),
@@ -46,6 +49,15 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
   const C = useColors();
   const { t } = useLang();
   const h = t.home;
+  // Commande en cours : rappelée en tête d'accueil. Le client qui attend son
+  // repas devait passer par l'onglet Commandes pour la retrouver.
+  const { order: activeOrder } = useActiveOrder();
+  const { setLastOrder } = useCart();
+  const openActiveOrder = () => {
+    if (!activeOrder) return;
+    setLastOrder(activeOrder);
+    navigation.navigate('Suivi');
+  };
   // null = aucun filtre : tous les restaurants s'affichent. Cliquer sur un
   // postiche ne laisse plus voir que les restaurants qui l'ont choisi ;
   // cliquer à nouveau dessus retire le filtre.
@@ -144,9 +156,9 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
     if (favPending.includes(resto.id)) return;
     if (!(await hasSession())) {
       Alert.alert(
-        'Favoris',
+        tr('Favoris'),
         tr('Connectez-vous pour enregistrer vos restaurants préférés.'),
-        [{ text: tr('Plus tard'), style: 'cancel' }, { text: 'Se connecter', onPress: () => navigation.navigate('Connexion') }],
+        [{ text: tr('Plus tard'), style: 'cancel' }, { text: tr('Se connecter'), onPress: () => navigation.navigate('Connexion') }],
       );
       return;
     }
@@ -167,7 +179,7 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
         if (etait) next.add(resto.id); else next.delete(resto.id);
         return next;
       });
-      Alert.alert('Favoris', e?.message ?? 'Action impossible.', [{ text: 'OK' }]);
+      Alert.alert(tr('Favoris'), e?.message ?? tr('Action impossible.'), [{ text: 'OK' }]);
     } finally {
       setFavPending((p) => p.filter((id) => id !== resto.id));
     }
@@ -212,6 +224,23 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
       />
 
       <ScrollView showsVerticalScrollIndicator={false} style={S.scrollView} contentContainerStyle={{ paddingBottom: 24 }}>
+
+        {activeOrder ? (
+          <TouchableOpacity style={S.activeOrderBanner} onPress={openActiveOrder} accessibilityRole="button" activeOpacity={0.85}>
+            <MaterialCommunityIcons name="motorbike" size={24} color="#FFFFFF" />
+            <View style={S.activeOrderText}>
+              <Text style={S.activeOrderTitle} numberOfLines={1}>
+                {tr('Commande en cours · {restaurant}', { restaurant: activeOrder.restaurant?.name ?? '' })}
+              </Text>
+              <Text style={S.activeOrderSub} numberOfLines={1}>
+                {needsOnlinePayment(activeOrder)
+                  ? tr('Paiement en attente — touchez pour payer')
+                  : (t.orders.serverStatus?.[activeOrder.status] ?? activeOrder.status)}
+              </Text>
+            </View>
+            <Text style={S.activeOrderChevron}>›</Text>
+          </TouchableOpacity>
+        ) : null}
 
         <View style={S.heroSection}>
           <Text style={S.heroTitle}>
@@ -323,6 +352,13 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
                 <View style={S.restaurantMeta}>
                   <Ionicons name="time-outline" size={14} color={C.charcoal} />
                   <Text style={S.restaurantTime}>{resto.time}</Text>
+                  {/* Frais de livraison sur la carte : le client compare
+                      sans ouvrir chaque fiche. */}
+                  <View style={S.metaDot} />
+                  <Ionicons name="bicycle-outline" size={14} color={C.charcoal} />
+                  <Text style={S.restaurantTime}>
+                    {resto.deliveryFee > 0 ? `${resto.deliveryFee.toLocaleString()} FCFA` : tr('Livraison offerte')}
+                  </Text>
                   {/* Quartier affiché seulement s'il a pu être résolu par
                       géocodage inverse — sinon on n'invente pas un lieu. */}
                   {neighborhoods[resto.id] && (
@@ -378,6 +414,11 @@ export default function AccueilScreen({ navigation, onSearchPress }) {
 const styles = (C) => StyleSheet.create({
   container: { flex: 1, backgroundColor: C.cream },
   scrollView: { flex: 1 },
+  activeOrderBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 24, marginTop: 16, paddingHorizontal: 16, paddingVertical: 12, minHeight: 56, borderRadius: 16, backgroundColor: C.darkGreen },
+  activeOrderText: { flex: 1, gap: 2 },
+  activeOrderTitle: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: '#FFFFFF' },
+  activeOrderSub: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: 'rgba(255,255,255,0.85)' },
+  activeOrderChevron: { fontSize: 24, color: '#FFFFFF' },
   heroSection: { paddingHorizontal: 24, paddingTop: 24, gap: 16 },
   heroTitle: { fontSize: 30, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, lineHeight: 38 },
   heroBlocks: { gap: 8 },

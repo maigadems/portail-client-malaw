@@ -375,6 +375,9 @@ export const translations = {
       cancelKeep: 'Garder ma commande',
       cancelling: 'Annulation…',
       cancelErrorTitle: 'Annulation impossible',
+      offlineTitle: 'Connexion impossible',
+      offlineSub: 'Votre commande n’a pas pu être chargée. Vérifiez votre connexion : rien n’est perdu.',
+      retry: 'Réessayer',
     },
 
     // Litige
@@ -900,6 +903,9 @@ export const translations = {
       cancelKeep: 'Keep my order',
       cancelling: 'Cancelling…',
       cancelErrorTitle: 'Cannot cancel',
+      offlineTitle: 'Cannot connect',
+      offlineSub: 'Your order could not be loaded. Check your connection: nothing is lost.',
+      retry: 'Try again',
     },
 
     litige: {

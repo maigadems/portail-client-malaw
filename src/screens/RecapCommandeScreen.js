@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,7 +9,7 @@ import { useCart } from '../context/CartContext';
 import { useTr } from '../context/LanguageContext';
 import { useActiveOrder } from '../context/OrderContext';
 import { createOrder, getOrder, newIdempotencyKey } from '../api/orders';
-import { paymentById, isOnlinePayment } from '../constants/payments';
+import { PAYMENT_METHODS, paymentById, isOnlinePayment } from '../constants/payments';
 import { Alert } from '../components/AppAlert';
 
 // Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
@@ -24,7 +24,13 @@ export default function RecapCommandeScreen({ navigation }) {
   const { trackOrder } = useActiveOrder();
   const { restaurant, items, address, coupon, subtotal, deliveryFee, discount, total } = cart;
   const payment = paymentById(cart.payment?.id);
-  const online = isOnlinePayment(cart.payment?.api ?? payment.api);
+
+  // Le moyen se choisit maintenant sur cet écran : Wave est présélectionné
+  // (comme l'était l'écran dédié) pour que « Payer » soit utilisable d'emblée.
+  const setPayment = cart.setPayment;
+  useEffect(() => {
+    if (!cart.payment) setPayment({ id: payment.id, api: payment.api, label: payment.label });
+  }, [cart.payment, payment, setPayment]);
   const [loading, setLoading] = useState(false);
 
   // Empreinte du panier : tant qu'elle ne bouge pas, les tentatives portent
@@ -145,13 +151,13 @@ export default function RecapCommandeScreen({ navigation }) {
 
       {/* Step indicator */}
       <View style={S.stepBar}>
-        {[tr('Adresse'), tr('Paiement'), tr('Récap')].map((s, i) => (
+        {[tr('Adresse'), tr('Paiement')].map((s, i) => (
           <View key={s} style={S.stepItem}>
             <View style={[S.stepCircle, S.stepCircleDone]}>
-              <Text style={S.stepNum}>{i < 2 ? '✓' : '3'}</Text>
+              <Text style={S.stepNum}>{i < 1 ? '✓' : '2'}</Text>
             </View>
-            <Text style={[S.stepLabel, i === 2 && S.stepLabelActive]}>{s}</Text>
-            {i < 2 && <View style={[S.stepLine, S.stepLineDone]} />}
+            <Text style={[S.stepLabel, i === 1 && S.stepLabelActive]}>{s}</Text>
+            {i < 1 && <View style={[S.stepLine, S.stepLineDone]} />}
           </View>
         ))}
       </View>
@@ -222,25 +228,36 @@ export default function RecapCommandeScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Payment method — reflète le choix fait à l'étape précédente */}
+        {/* Moyen de paiement — choisi ici même. Il avait son propre écran,
+            pour deux choix seulement, avec un second résumé de commande :
+            une étape de plus à franchir, en réseau lent, avant de payer. */}
         <View style={S.card}>
-          <View style={S.cardHeaderRow}>
-            <Text style={S.cardTitle}>{tr('Paiement')}</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('SelectionPaiement')}>
-              <Text style={S.modifyLink}>{tr('Modifier')}</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={S.paymentRow}>
-            <View style={S.paymentIcon}>
-              {payment.logo
-                ? <Image source={payment.logo} style={S.paymentLogo} resizeMode="contain" />
-                : <Text style={S.paymentEmoji}>{payment.emoji}</Text>}
-            </View>
-            <View style={S.paymentInfo}>
-              <Text style={S.paymentName}>{payment.label}</Text>
-              <Text style={S.paymentSub}>{payment.desc}</Text>
-            </View>
-          </View>
+          <Text style={S.cardTitle}>{tr('Paiement')}</Text>
+          {PAYMENT_METHODS.map((m) => {
+            const active = payment.id === m.id;
+            return (
+              <TouchableOpacity
+                key={m.id}
+                style={[S.paymentRow, S.paymentOption, active && S.paymentOptionActive]}
+                onPress={() => cart.setPayment({ id: m.id, api: m.api, label: m.label })}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active }}
+              >
+                <View style={S.paymentIcon}>
+                  {m.logo
+                    ? <Image source={m.logo} style={S.paymentLogo} resizeMode="contain" />
+                    : <Text style={S.paymentEmoji}>{m.emoji}</Text>}
+                </View>
+                <View style={S.paymentInfo}>
+                  <Text style={S.paymentName}>{m.label}</Text>
+                  <Text style={S.paymentSub}>{m.desc}</Text>
+                </View>
+                <View style={[S.radioOuter, active && S.radioOuterActive]}>
+                  {active && <View style={S.radioInner} />}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* Promo — uniquement si un code a réellement été appliqué au panier */}
@@ -346,6 +363,11 @@ const styles = (C) => StyleSheet.create({
   addrAddress: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.charcoal },
   addrEta: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.gold },
   paymentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  paymentOption: { marginTop: 10, padding: 12, minHeight: 56, borderRadius: 14, borderWidth: 1.5, borderColor: C.lightGray },
+  paymentOptionActive: { borderColor: C.darkGreen, backgroundColor: C.offWhite },
+  radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: C.mediumGray, justifyContent: 'center', alignItems: 'center' },
+  radioOuterActive: { borderColor: C.darkGreen },
+  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.darkGreen },
   paymentIcon: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   paymentEmoji: { fontSize: 24 },
   paymentLogo: { width: 44, height: 44 },

@@ -25,7 +25,6 @@ import PanierScreen from '../screens/PanierScreen';
 import AdresseLivraisonScreen from '../screens/AdresseLivraisonScreen';
 import EditionAdresseScreen from '../screens/EditionAdresseScreen';
 import ChoixPositionScreen from '../screens/ChoixPositionScreen';
-import SelectionPaiementScreen from '../screens/SelectionPaiementScreen';
 import RecapCommandeScreen from '../screens/RecapCommandeScreen';
 
 // Tracking & post-delivery
@@ -109,7 +108,7 @@ export default function AppNavigator() {
             lieu sur une carte plein écran, puis son type et son nom. */}
         <Stack.Screen name="ChoixPosition" component={ChoixPositionScreen} />
         <Stack.Screen name="EditionAdresse" component={EditionAdresseScreen} />
-        <Stack.Screen name="SelectionPaiement" component={SelectionPaiementScreen} />
+        {/* Le choix du moyen de paiement se fait sur le récapitulatif. */}
         <Stack.Screen name="RecapCommande" component={RecapCommandeScreen} />
         {/* Après la commande : toujours l'écran Paiement (toute commande est
             payée avant d'aller au restaurant). L'annulation se fait depuis

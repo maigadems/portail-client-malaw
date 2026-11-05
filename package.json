@@ -10,17 +10,17 @@
     "@react-navigation/bottom-tabs": "^6.6.1",
     "@react-navigation/native": "^6.1.18",
     "@react-navigation/native-stack": "^6.11.0",
-    "expo": "^57.0.24",
-    "expo-constants": "~57.0.22",
+    "expo": "~57.0.32",
+    "expo-constants": "~57.0.23",
     "expo-device": "~57.0.2",
     "expo-font": "~57.0.4",
-    "expo-image-manipulator": "~57.0.19",
-    "expo-image-picker": "~57.0.19",
+    "expo-image-manipulator": "~57.0.22",
+    "expo-image-picker": "~57.0.21",
     "expo-linear-gradient": "~57.0.2",
-    "expo-location": "~57.0.19",
-    "expo-notifications": "~57.0.20",
+    "expo-location": "~57.0.23",
+    "expo-notifications": "~57.0.25",
     "expo-secure-store": "~57.0.4",
-    "expo-splash-screen": "~57.0.9",
+    "expo-splash-screen": "~57.0.11",
     "expo-status-bar": "~57.0.1",
     "react": "19.2.3",
     "react-native": "0.86.3",
@@ -47,8 +47,8 @@
       "<rootDir>/jest.setup.js"
     ],
     "moduleNameMapper": {
-      "^(expo-modules-core|expo-asset|expo-file-system|expo-keep-awake)$": "<rootDir>/node_modules/expo/node_modules/$1",
-      "^(expo-modules-core|expo-asset|expo-file-system|expo-keep-awake)/(.*)$": "<rootDir>/node_modules/expo/node_modules/$1/$2"
+      "^(expo-asset|expo-file-system|expo-keep-awake)$": "<rootDir>/node_modules/expo/node_modules/$1",
+      "^(expo-asset|expo-file-system|expo-keep-awake)/(.*)$": "<rootDir>/node_modules/expo/node_modules/$1/$2"
     },
     "testMatch": [
       "<rootDir>/src/**/__tests__/**/*.test.js"

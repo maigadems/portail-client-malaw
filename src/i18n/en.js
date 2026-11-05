@@ -354,4 +354,8 @@ export const EN = {
   'Filtres ({n} actifs)': 'Filters ({n} active)',
   'Préparation estimée : {time}': 'Estimated preparation: {time}',
   'Ajouter d’autres plats': 'Add more dishes',
+
+  // Fonctionnement sans serveur
+  'Données indisponibles pour le moment.': 'Data unavailable for now.',
+  'Continuer sans connexion': 'Continue without logging in',
 };

@@ -8,7 +8,8 @@ import { useLang } from '../context/LanguageContext';
 import MalawLogo from '../components/MalawLogo';
 import { login, PIN_LENGTH } from '../api/auth';
 import { normalizeSenegalPhone } from '../utils/phone';
-import { finishLogin } from '../navigation/goToMain';
+import { finishLogin, goToMain } from '../navigation/goToMain';
+import { useTr } from '../context/LanguageContext';
 
 export default function ConnexionScreen({ navigation }) {
   const C = useColors();
@@ -21,6 +22,10 @@ export default function ConnexionScreen({ navigation }) {
   const [showPin, setShowPin] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Serveur injoignable : personne ne peut se connecter, mais l'app reste
+  // ouvrable. Chaque écran dira alors que ses données sont indisponibles.
+  const [unreachable, setUnreachable] = useState(false);
+  const tr = useTr();
 
   // Connexion directe téléphone + PIN : aucune vérification OTP à cette étape.
   const handleLogin = async () => {
@@ -34,12 +39,14 @@ export default function ConnexionScreen({ navigation }) {
       return;
     }
     setError('');
+    setUnreachable(false);
     setLoading(true);
     try {
       await login(phone, pin);
       finishLogin(navigation);
     } catch (e) {
       setError(e.message);
+      setUnreachable(!!e.isNetworkError);
     } finally {
       setLoading(false);
     }
@@ -132,6 +139,16 @@ export default function ConnexionScreen({ navigation }) {
               ? <ActivityIndicator color={C.white} />
               : <Text style={S.submitBtnText}>{a.login}</Text>}
           </TouchableOpacity>
+
+          {unreachable ? (
+            <TouchableOpacity
+              style={S.createAccountBtn}
+              onPress={() => goToMain(navigation)}
+              accessibilityRole="button"
+            >
+              <Text style={S.createAccountBtnText}>{tr('Continuer sans connexion')}</Text>
+            </TouchableOpacity>
+          ) : null}
 
           {/* Créer un compte */}
           <TouchableOpacity

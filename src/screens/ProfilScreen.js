@@ -16,6 +16,7 @@ import { uploadAvatar } from '../api/uploads';
 import { getSettings, updateSettings } from '../api/settings';
 import { unreadCount, registerPushDevice, unregisterPushDevice } from '../api/notifications';
 import { Alert } from '../components/AppAlert';
+import DataUnavailable from '../components/DataUnavailable';
 
 export default function ProfilScreen({ navigation }) {
   const C = useColors();
@@ -36,6 +37,16 @@ export default function ProfilScreen({ navigation }) {
   const [saving, setSaving] = useState(false);
   const [addresses, setAddresses] = useState([]);
   const [loadingAddresses, setLoadingAddresses] = useState(true);
+  // Échec sans aucune donnée connue : la zone le dit, au lieu d'annoncer
+  // « aucune adresse » ou des interrupteurs éteints.
+  const [addressesFailed, setAddressesFailed] = useState(false);
+  const [settingsFailed, setSettingsFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reloadData = () => {
+    setLoadingAddresses(true);
+    setLoadingSettings(true);
+    setReloadKey((k) => k + 1);
+  };
 
   // Rechargées à chaque affichage : au retour de l'éditeur, la liste reflète
   // immédiatement l'ajout, la modification ou la suppression.
@@ -43,11 +54,11 @@ export default function ProfilScreen({ navigation }) {
     useCallback(() => {
       let active = true;
       listAddresses()
-        .then((items) => { if (active) setAddresses(items); })
-        .catch(() => {}) // hors-ligne : on garde la dernière liste connue
+        .then((items) => { if (active) { setAddresses(items); setAddressesFailed(false); } })
+        .catch(() => { if (active) setAddressesFailed(true); })
         .finally(() => { if (active) setLoadingAddresses(false); });
       return () => { active = false; };
-    }, []),
+    }, [reloadKey]),
   );
 
   // Préférences + badge, relus à chaque affichage : le badge doit refléter
@@ -59,17 +70,18 @@ export default function ProfilScreen({ navigation }) {
         .then(async (data) => {
           if (!active) return;
           setSettings(data);
+          setSettingsFailed(false);
           // Le serveur ne pousse qu'aux appareils enregistrés : c'est ici,
           // session ouverte et préférence connue, que l'inscription a du sens.
           if (data?.pushEnabled) await registerPushDevice();
         })
-        .catch(() => {}) // hors-ligne : on garde les dernières valeurs connues
+        .catch(() => { if (active) setSettingsFailed(true); })
         .finally(() => { if (active) setLoadingSettings(false); });
       unreadCount()
         .then((n) => { if (active) setUnread(n); })
         .catch(() => {});
       return () => { active = false; };
-    }, []),
+    }, [reloadKey]),
   );
 
   /**
@@ -268,6 +280,8 @@ export default function ProfilScreen({ navigation }) {
 
           {loadingAddresses ? (
             <ActivityIndicator color={C.darkGreen} style={{ marginVertical: 16 }} />
+          ) : addressesFailed && addresses.length === 0 ? (
+            <DataUnavailable onRetry={reloadData} />
           ) : addresses.length === 0 ? (
             <Text style={S.addressEmpty}>{p.noAddresses}</Text>
           ) : (
@@ -307,6 +321,8 @@ export default function ProfilScreen({ navigation }) {
           <View style={S.notifCard}>
             {loadingSettings ? (
               <ActivityIndicator color={C.darkGreen} style={{ paddingVertical: 12 }} />
+            ) : settingsFailed && !settings ? (
+              <DataUnavailable onRetry={reloadData} />
             ) : (
               <>
                 <View style={S.notifRow}>

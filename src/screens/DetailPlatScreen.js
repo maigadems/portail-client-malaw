@@ -12,6 +12,7 @@ import { Alert } from '../components/AppAlert';
 import { getRestaurant, toRestaurantCard, toMenuItemCard } from '../api/restaurants';
 import { platShareLink, goBackOrHome } from '../utils/shareLink';
 import { useTr } from '../context/LanguageContext';
+import DataUnavailable from '../components/DataUnavailable';
 
 const { height } = Dimensions.get('window');
 
@@ -36,6 +37,9 @@ export default function DetailPlatScreen({ navigation, route }) {
     route?.params?.restaurant ?? route?.params?.item?.resto ?? null,
   );
   const [linkError, setLinkError] = useState(false);
+  // Serveur injoignable : le plat existe peut-être, on ne dit pas le contraire.
+  const [linkUnreachable, setLinkUnreachable] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const { addItem, itemCount, restaurant: cartRestaurant } = useCart();
   // Verrou synchrone : deux appuis rapprochés ajoutaient deux fois le plat.
   const adding = useRef(false);
@@ -48,6 +52,7 @@ export default function DetailPlatScreen({ navigation, route }) {
   useEffect(() => {
     if (!linkIds) return;
     let active = true;
+    setLinkUnreachable(false);
     getRestaurant(linkIds.restaurantId)
       .then((d) => {
         if (!active) return;
@@ -56,9 +61,13 @@ export default function DetailPlatScreen({ navigation, route }) {
         setRestaurant(toRestaurantCard(d));
         setItem(toMenuItemCard(found));
       })
-      .catch(() => { if (active) setLinkError(true); });
+      .catch((e) => {
+        if (!active) return;
+        if (e?.isNetworkError) setLinkUnreachable(true);
+        else setLinkError(true);
+      });
     return () => { active = false; };
-  }, [linkIds?.restaurantId, linkIds?.itemId]);
+  }, [linkIds?.restaurantId, linkIds?.itemId, reloadKey]);
 
   useEffect(() => {
     let active = true;
@@ -153,6 +162,11 @@ export default function DetailPlatScreen({ navigation, route }) {
         <TouchableOpacity style={S.topBtn} onPress={() => goBackOrHome(navigation)} accessibilityRole="button" accessibilityLabel={tr('Retour')}>
           <Ionicons name="arrow-back" size={18} color={C.charcoal} />
         </TouchableOpacity>
+        {linkUnreachable ? (
+          <View style={S.linkStateBody}>
+            <DataUnavailable onRetry={() => setReloadKey((k) => k + 1)} />
+          </View>
+        ) : (
         <View style={S.linkStateBody}>
           {/* Sans lien à résoudre, il n'y a rien à attendre : afficher
               « Chargement » laisserait l'écran tourner indéfiniment. */}
@@ -165,6 +179,7 @@ export default function DetailPlatScreen({ navigation, route }) {
             {linkError || !linkIds ? tr('Ce plat n\'est plus disponible.') : tr('Chargement du plat…')}
           </Text>
         </View>
+        )}
       </View>
     );
   }

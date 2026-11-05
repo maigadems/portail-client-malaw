@@ -21,6 +21,7 @@ import {
 import { isFavorite, toggleFavorite, hasSession } from '../api/favorites';
 import { restaurantShareLink, goBackOrHome } from '../utils/shareLink';
 import { useTr } from '../context/LanguageContext';
+import DataUnavailable from '../components/DataUnavailable';
 
 const { width } = Dimensions.get('window');
 const HEADER_HEIGHT = 280;
@@ -93,7 +94,8 @@ export default function DetailRestaurantScreen({ navigation, route }) {
       })
       .catch((e) => {
         if (!active) return;
-        if (fromLink) setLinkError(true);
+        // Serveur injoignable : le restaurant existe peut-être encore.
+        if (fromLink && !e?.isNetworkError) setLinkError(true);
         // Le menu est le cœur de l'écran : sans lui on le dit, plutôt que
         // d'afficher les plats d'un autre restaurant.
         setMenuError(e?.message ?? tr('Menu indisponible.'));
@@ -214,12 +216,18 @@ export default function DetailRestaurantScreen({ navigation, route }) {
         >
           <Ionicons name="arrow-back" size={18} color={C.charcoal} />
         </TouchableOpacity>
+        {menuError && !linkError ? (
+          <View style={S.linkStateBody}>
+            <DataUnavailable onRetry={() => setReloadKey((k) => k + 1)} />
+          </View>
+        ) : (
         <View style={S.linkStateBody}>
           <Ionicons name={linkError ? 'alert-circle-outline' : 'hourglass-outline'} size={40} color={C.placeholder} />
           <Text style={S.linkStateText}>
             {linkError ? tr('Ce restaurant n\'est plus disponible.') : tr('Chargement du restaurant…')}
           </Text>
         </View>
+        )}
       </View>
     );
   }

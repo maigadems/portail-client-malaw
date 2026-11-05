@@ -27,6 +27,7 @@ import { clearSession } from '../api/client';
 import { getSettings, updateSettings } from '../api/settings';
 import { registerPushDevice, unregisterPushDevice } from '../api/notifications';
 import { Alert } from '../components/AppAlert';
+import DataUnavailable from '../components/DataUnavailable';
 
 const LANGUAGES = [
   { id: 'fr', label: 'Français', flag: '🇫🇷' },
@@ -108,6 +109,8 @@ export default function ParametresScreen({ navigation }) {
   // connaître la valeur afficherait un réglage faux.
   const [settings, setSettings] = useState(null);
   const [loadingSettings, setLoadingSettings] = useState(true);
+  const [settingsFailed, setSettingsFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [savingKey, setSavingKey] = useState(null);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -118,12 +121,15 @@ export default function ParametresScreen({ navigation }) {
 
   useEffect(() => {
     let active = true;
+    setLoadingSettings(true);
     getSettings()
-      .then((data) => { if (active) setSettings(data); })
-      .catch((e) => { if (active) Alert.alert(s.preferences, e.message); })
+      .then((data) => { if (active) { setSettings(data); setSettingsFailed(false); } })
+      // Signalé à la place des interrupteurs : éteints, ils feraient croire
+      // que les notifications sont désactivées.
+      .catch(() => { if (active) setSettingsFailed(true); })
       .finally(() => { if (active) setLoadingSettings(false); });
     return () => { active = false; };
-  }, []);
+  }, [reloadKey]);
 
   /**
    * Bascule une préférence. L'interrupteur bouge tout de suite (sinon il
@@ -255,6 +261,8 @@ export default function ParametresScreen({ navigation }) {
         <Section Colors={Colors} title={s.notifications}>
           {loadingSettings ? (
             <ActivityIndicator color={Colors.darkGreen} style={{ paddingVertical: 20 }} />
+          ) : settingsFailed && !settings ? (
+            <DataUnavailable onRetry={() => setReloadKey((k) => k + 1)} />
           ) : (
             <>
               <RowSwitch Colors={Colors} icon="cube-outline" label={s.notifOrders} value={!!settings?.pushEnabled} onToggle={(v) => toggleSetting('pushEnabled', v)} />

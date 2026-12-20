@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import TopBar from '../components/TopBar';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, Image, Platform, ToastAndroid } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -18,8 +19,6 @@ import { staticMapUri } from '../api/staticMap';
 import { Alert } from '../components/AppAlert';
 import { useTr } from '../context/LanguageContext';
 
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function AdresseLivraisonScreen({ navigation, route }) {
   const tr = useTr();
@@ -228,7 +227,8 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
         saved = addr;
       }
       cart.setAddress(saved);
-      // Le moyen de paiement se choisit sur le récapitulatif (étape fusionnée).
+      // Ouvert depuis la carte « Livrer à » de la page Commander : on y
+      // revient (navigate remonte à l'écran existant dans la pile).
       navigation.navigate('RecapCommande');
     } catch (e) {
       Alert.alert(tr('Adresse'), e.message);
@@ -238,30 +238,10 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
   };
 
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
-          <Text style={S.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>{tr('Adresse de livraison')}</Text>
-        <View style={{ width: 32 }} />
-      </View>
+    <View style={S.container}>
+      <TopBar title={tr('Adresse de livraison')} showBack onBackPress={() => navigation.goBack()} />
 
-      {/* Step indicator */}
-      <View style={S.stepBar}>
-        {[tr('Adresse'), tr('Paiement')].map((s, i) => (
-          <View key={s} style={S.stepItem}>
-            <View style={[S.stepCircle, i === 0 && S.stepCircleActive]}>
-              <Text style={[S.stepNum, i === 0 && S.stepNumActive]}>{i + 1}</Text>
-            </View>
-            <Text style={[S.stepLabel, i === 0 && S.stepLabelActive]}>{s}</Text>
-            {i < 1 && <View style={S.stepLine} />}
-          </View>
-        ))}
-      </View>
-
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 20, gap: 20 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120, paddingTop: 16, paddingHorizontal: 20, gap: 20 }}>
 
         {/* Carte de l'adresse sélectionnée (image servie par notre API) */}
         <View style={S.mapPlaceholder}>
@@ -446,7 +426,7 @@ export default function AdresseLivraisonScreen({ navigation, route }) {
             <ActivityIndicator color={C.white} />
           ) : (
             <>
-              <Text style={S.ctaBtnText}>{tr('Continuer vers le paiement')}</Text>
+              <Text style={S.ctaBtnText}>{tr('Livrer à cette adresse')}</Text>
               <Text style={S.ctaBtnArrow}>→</Text>
             </>
           )}
@@ -461,15 +441,6 @@ const styles = (C) => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16 },
   backIcon: { fontSize: 22, color: C.darkGreen, padding: 4 },
   headerTitle: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  stepBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingBottom: 16, gap: 0 },
-  stepItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stepCircle: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.mediumGray, justifyContent: 'center', alignItems: 'center' },
-  stepCircleActive: { backgroundColor: C.darkGreen },
-  stepNum: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.placeholder },
-  stepNumActive: { color: C.white },
-  stepLabel: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.placeholder },
-  stepLabelActive: { color: C.darkGreen },
-  stepLine: { width: 32, height: 2, backgroundColor: C.mediumGray, marginHorizontal: 4 },
   addrErrorBox: { gap: 8, padding: 14, borderRadius: 14, backgroundColor: '#FEF2F2' },
   addrErrorText: { fontSize: 13, fontFamily: Fonts.manrope.semiBold, color: '#991B1B', lineHeight: 19 },
   addrRetryBtn: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center' },

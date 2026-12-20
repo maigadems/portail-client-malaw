@@ -26,6 +26,9 @@ export const Colors = {
   // Status
   success: '#012D1D',
   emerald: '#ECFDF5',
+
+  // Cœur des favoris : vert vif, lisible sur une photo comme sur fond clair.
+  favorite: '#1F8A4C',
 };
 
 export const DarkColors = {
@@ -56,6 +59,8 @@ export const DarkColors = {
   // Status
   success: '#1A5C3A',
   emerald: '#0D2B1A',
+
+  favorite: '#34D399',
 };
 
 export function getColors(isDark) {

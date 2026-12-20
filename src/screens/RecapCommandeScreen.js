@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import TopBar from '../components/TopBar';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
@@ -12,9 +13,10 @@ import { createOrder, getOrder, newIdempotencyKey } from '../api/orders';
 import { PAYMENT_METHODS, paymentById, isOnlinePayment } from '../constants/payments';
 import { Alert } from '../components/AppAlert';
 import { goToMain } from '../navigation/goToMain';
+import { staticMapUri } from '../api/staticMap';
 
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
+/** Montants de pourboire proposés (FCFA). */
+const TIP_CHOICES = [0, 200, 500, 1000];
 
 export default function RecapCommandeScreen({ navigation }) {
   const C = useColors();
@@ -23,7 +25,7 @@ export default function RecapCommandeScreen({ navigation }) {
   const tr = useTr();
   const cart = useCart();
   const { trackOrder } = useActiveOrder();
-  const { restaurant, items, address, subtotal, deliveryFee, total } = cart;
+  const { restaurant, items, address, subtotal, deliveryFee, deliveryDistanceKm, total } = cart;
   const payment = paymentById(cart.payment?.id);
 
   // Le moyen se choisit maintenant sur cet écran : Wave est présélectionné
@@ -34,6 +36,19 @@ export default function RecapCommandeScreen({ navigation }) {
   }, [cart.payment, payment, setPayment]);
   const [loading, setLoading] = useState(false);
 
+  // Carte de l'adresse de livraison (image authentifiée, donc asynchrone).
+  const [mapSource, setMapSource] = useState(null);
+  const lat = address?.latitude;
+  const lng = address?.longitude;
+  useEffect(() => {
+    let active = true;
+    if (lat == null || lng == null) return undefined;
+    staticMapUri({ latitude: lat, longitude: lng, width: 640, height: 260, zoom: 15 })
+      .then((src) => { if (active) setMapSource(src); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [lat, lng]);
+
   // Empreinte du panier : tant qu'elle ne bouge pas, les tentatives portent
   // sur la même intention de commande et doivent réutiliser la même clé.
   const cartSignature = useMemo(
@@ -43,9 +58,10 @@ export default function RecapCommandeScreen({ navigation }) {
         a: address?.id ?? null,
         p: cart.payment?.api ?? null,
         n: cart.notes ?? '',
+        t: cart.tip ?? 0,
         i: items.map((i) => [i.id, i.qty, i.note ?? '']),
       }),
-    [restaurant?.id, address?.id, cart.payment?.api, cart.notes, items],
+    [restaurant?.id, address?.id, cart.payment?.api, cart.notes, cart.tip, items],
   );
 
   // Clé d'idempotence stable. Régénérée uniquement quand le panier change ou
@@ -131,6 +147,10 @@ export default function RecapCommandeScreen({ navigation }) {
           return;
         }
       }
+      // Le total a bougé depuis le devis (taux, promotion, distance) : rien
+      // n'est débité. On redemande le devis ; le client voit le nouveau
+      // montant sur le bouton avant de confirmer à nouveau.
+      if (e?.code === 'PRICE_CHANGED') cart.refreshQuote();
       Alert.alert(tr('Commande'), e.message);
     } finally {
       submitting.current = false;
@@ -138,109 +158,83 @@ export default function RecapCommandeScreen({ navigation }) {
     }
   };
 
+  const openAddress = () => navigation.navigate('AdresseLivraison');
+  const itemCount = items.reduce((n, i) => n + i.qty, 0);
+  // Montant débité : total de la commande + pourboire (hors total).
+  const tip = cart.tip ?? 0;
+  const amount = (total + tip).toLocaleString('fr-FR');
+  // Adresse choisie mais devis du serveur pas encore reçu (ou échoué).
+  const quoting = !!address && cart.quotedTotal == null;
+
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
-          <Text style={S.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>{tr('Récapitulatif')}</Text>
-        <View style={{ width: 32 }} />
-      </View>
+    <View style={S.container}>
+      <TopBar title={tr('Commander')} showBack onBackPress={() => navigation.goBack()} />
 
-      {/* Step indicator */}
-      <View style={S.stepBar}>
-        {[tr('Adresse'), tr('Paiement')].map((s, i) => (
-          <View key={s} style={S.stepItem}>
-            <View style={[S.stepCircle, S.stepCircleDone]}>
-              <Text style={S.stepNum}>{i < 1 ? '✓' : '2'}</Text>
-            </View>
-            <Text style={[S.stepLabel, i === 1 && S.stepLabelActive]}>{s}</Text>
-            {i < 1 && <View style={[S.stepLine, S.stepLineDone]} />}
-          </View>
-        ))}
-      </View>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 260, paddingTop: 16, gap: 10, paddingHorizontal: 16 }}>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 140, gap: 16, paddingHorizontal: 20 }}>
-
-        {/* Restaurant info */}
-        <View style={S.restaurantCard}>
-          {restaurant?.image ? (
-            <Image source={restaurant.image} style={S.restaurantPhoto} resizeMode="cover" />
-          ) : (
-            <View style={S.restaurantEmojiBg}><Text style={S.restaurantEmoji}>🍽️</Text></View>
-          )}
-          <View style={S.restaurantInfo}>
-            <Text style={S.restaurantName}>{restaurant?.name}</Text>
-            <View style={S.restaurantMetaRow}>
-              {restaurant?.rating ? <Text style={S.restaurantMeta}>⭐ {restaurant.rating} ·</Text> : null}
-              <Ionicons name="time-outline" size={12} color={C.placeholder} style={{ marginHorizontal: 3 }} />
-              <Text style={S.restaurantMeta}>{restaurant?.time}</Text>
-            </View>
-          </View>
-          <TouchableOpacity onPress={() => navigation.navigate('Panier')} hitSlop={BACK_HIT_SLOP} accessibilityRole="button">
-            <Text style={S.modifyLink}>{tr('Modifier')}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Items */}
+        {/* Livrer à — un appui sur la carte (ou « Modifier ») ouvre le choix
+            de l'adresse : position actuelle, adresses enregistrées ou point
+            placé sur la carte. */}
+        <Text style={S.sectionTitle}>{tr('Livrer à')}</Text>
         <View style={S.card}>
-          <Text style={S.cardTitle}>{tr('Articles commandés')}</Text>
-          {items.map((item, i) => (
-            <View key={item.id}>
-              <View style={S.itemRow}>
-                {item.image ? (
-                  <Image source={item.image} style={S.itemPhoto} resizeMode="cover" />
-                ) : (
-                  <View style={S.itemImageBg}><Text style={S.itemEmoji}>{item.emoji ?? '🍽️'}</Text></View>
-                )}
-                <View style={S.itemInfo}>
-                  <Text style={S.itemName}>{item.qty}× {item.name}</Text>
-                  <Text style={S.itemDesc}>{item.note || item.desc}</Text>
-                </View>
-                <Text style={S.itemPrice}>{(item.price * item.qty).toLocaleString()}</Text>
+          <TouchableOpacity
+            style={S.mapBox}
+            onPress={openAddress}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={tr('Modifier l’adresse de livraison')}
+          >
+            {mapSource ? (
+              <Image source={mapSource} style={S.mapImage} resizeMode="cover" />
+            ) : (
+              <View style={S.mapFallback}>
+                <Ionicons name="map-outline" size={28} color={C.darkGreen} />
               </View>
-              {i < items.length - 1 && <View style={S.divider} />}
+            )}
+            <View style={S.pinHalo} pointerEvents="none">
+              <Ionicons name="location" size={26} color="#1A3D2B" />
             </View>
-          ))}
-        </View>
-
-        {/* Delivery address */}
-        <View style={S.card}>
-          <View style={S.cardHeaderRow}>
-            <Text style={S.cardTitle}>{tr('Livraison')}</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('AdresseLivraison')} hitSlop={BACK_HIT_SLOP} accessibilityRole="button">
-              <Text style={S.modifyLink}>{tr('Modifier')}</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={S.addrRow}>
-            <Text style={S.addrIcon}>📍</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={S.addrRow} onPress={openAddress} activeOpacity={0.8} accessibilityRole="button">
             <View style={S.addrText}>
-              <Text style={S.addrType}>{addressDisplayLabel(address?.label)}</Text>
-              <Text style={S.addrAddress}>{address?.line}</Text>
-              {/* Pas de délai de repli inventé : sans donnée du restaurant,
-                  la ligne disparaît. */}
-              {restaurant?.time ? (
-                // C'est la durée de préparation déclarée par le restaurant (le
-                // panier et la fiche l'appellent ainsi), pas un délai de livraison.
-                <Text style={S.addrEta}>⏱ {tr('Préparation estimée : {time}', { time: restaurant.time })}</Text>
-              ) : null}
+              {address ? (
+                <>
+                  <Text style={S.addrLine} numberOfLines={2}>{address.line}</Text>
+                  <Text style={S.addrType} numberOfLines={1}>
+                    {address.detail ? address.detail : addressDisplayLabel(address.label)}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={S.addrLine}>{tr('Choisir l’adresse de livraison')}</Text>
+                  <Text style={S.addrType}>{tr('Ma position, une adresse enregistrée ou un point sur la carte')}</Text>
+                </>
+              )}
             </View>
+            <Text style={S.modifyLink}>{address ? tr('Modifier') : tr('Choisir')}</Text>
+          </TouchableOpacity>
+          <View style={S.noteRow}>
+            <Ionicons name="chatbubble-outline" size={16} color={C.placeholder} />
+            <TextInput
+              style={S.noteInput}
+              value={cart.notes ?? ''}
+              onChangeText={(v) => cart.setNotes?.(v)}
+              placeholder={tr('Note au livreur (ex : appelez en arrivant)')}
+              placeholderTextColor={C.placeholder}
+              maxLength={200}
+            />
           </View>
         </View>
 
-        {/* Moyen de paiement — choisi ici même. Il avait son propre écran,
-            pour deux choix seulement, avec un second résumé de commande :
-            une étape de plus à franchir, en réseau lent, avant de payer. */}
-        <View style={S.card}>
-          <Text style={S.cardTitle}>{tr('Paiement')}</Text>
-          {PAYMENT_METHODS.map((m) => {
+        {/* Moyen de paiement — choisi ici même. */}
+        <Text style={[S.sectionTitle, { marginTop: 8 }]}>{tr('Paiement')}</Text>
+        <View style={[S.card, S.paymentCard]}>
+          {PAYMENT_METHODS.map((m, i) => {
             const active = payment.id === m.id;
             return (
               <TouchableOpacity
                 key={m.id}
-                style={[S.paymentRow, S.paymentOption, active && S.paymentOptionActive]}
+                style={[S.paymentRow, i > 0 && S.paymentRowBorder]}
                 onPress={() => cart.setPayment({ id: m.id, api: m.api, label: m.label })}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active }}
@@ -251,34 +245,36 @@ export default function RecapCommandeScreen({ navigation }) {
                     : <Text style={S.paymentEmoji}>{m.emoji}</Text>}
                 </View>
                 <View style={S.paymentInfo}>
-                  <Text style={S.paymentName}>{m.label}</Text>
+                  <Text style={[S.paymentName, active && { color: C.darkGreen }]}>{m.label}</Text>
                   <Text style={S.paymentSub}>{m.desc}</Text>
                 </View>
-                <View style={[S.radioOuter, active && S.radioOuterActive]}>
-                  {active && <View style={S.radioInner} />}
-                </View>
+                {active ? <Ionicons name="checkmark" size={20} color={C.darkGreen} /> : null}
               </TouchableOpacity>
             );
           })}
         </View>
 
-        {/* Price breakdown */}
-        <View style={S.priceCard}>
-          <Text style={S.cardTitle}>{tr('Détail du prix')}</Text>
-          {[
-            { label: tr('Sous-total'), value: `${subtotal.toLocaleString()} FCFA` },
-            { label: tr('Frais de livraison'), value: deliveryFee > 0 ? `${deliveryFee.toLocaleString()} FCFA` : tr('Gratuite'), color: deliveryFee > 0 ? undefined : C.darkGreen },
-            { label: tr('Service'), value: tr('Gratuit'), color: C.darkGreen },
-          ].map((line, i) => (
-            <View key={i} style={S.priceLine}>
-              <Text style={S.priceLabel}>{line.label}</Text>
-              <Text style={[S.priceValue, line.color && { color: line.color }]}>{line.value}</Text>
-            </View>
-          ))}
-          <View style={S.priceDivider} />
-          <View style={S.priceLine}>
-            <Text style={S.priceTotalLabel}>{tr('Total à payer')}</Text>
-            <Text style={S.priceTotalValue}>{total.toLocaleString()} FCFA</Text>
+        {/* Pourboire : versé en entier au livreur, en plus du total. */}
+        <Text style={[S.sectionTitle, { marginTop: 8 }]}>{tr('Pourboire pour le livreur')}</Text>
+        <View style={[S.card, S.tipCard]}>
+          <Text style={S.paymentSub}>{tr('Facultatif. Il revient en entier à votre livreur.')}</Text>
+          <View style={S.tipRow}>
+            {TIP_CHOICES.map((value) => {
+              const active = tip === value;
+              return (
+                <TouchableOpacity
+                  key={value}
+                  style={[S.tipChip, active && S.tipChipActive]}
+                  onPress={() => cart.setTip?.(value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[S.tipChipText, active && S.tipChipTextActive]}>
+                    {value === 0 ? tr('Aucun') : `${value.toLocaleString('fr-FR')} F`}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
@@ -291,21 +287,100 @@ export default function RecapCommandeScreen({ navigation }) {
         </Text>
       </ScrollView>
 
-      {/* Pay CTA */}
-      <View style={[S.payBar, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={S.payBarTop}>
-          <Text style={S.payBarLabel}>
-            {tr('Total à payer via {method}', { method: payment.label })}
+      {/* Récapitulatif + paiement, fixés en bas */}
+      <View style={[S.payBar, { paddingBottom: insets.bottom + 10 }]}>
+        <View style={S.priceLine}>
+          <Text style={S.priceLabel} numberOfLines={1}>
+            {tr('{restaurant} · {n} articles', { restaurant: restaurant?.name ?? '', n: itemCount })}
           </Text>
-          <Text style={S.payBarAmount}>{total.toLocaleString()} FCFA</Text>
+          <Text style={S.priceValue}>{subtotal.toLocaleString('fr-FR')} F</Text>
         </View>
-        <TouchableOpacity style={[S.payBtn, loading && S.payBtnLoading]} onPress={handlePay} disabled={loading}>
-          <Text style={S.payBtnText}>
-            {loading
-              ? `⏳ ${tr('Traitement en cours...')}`
-              : `💳 ${tr('Payer {amount} FCFA', { amount: total.toLocaleString() })}`}
+        {/* Lignes du devis serveur, dans l'ordre du cahier Finance :
+            nourriture + frais de service + livraison + taxe − remise. */}
+        {cart.serviceFee > 0 ? (
+          <View style={S.priceLine}>
+            <Text style={S.priceLabel}>{tr('Frais de service')}</Text>
+            <Text style={S.priceValue}>{cart.serviceFee.toLocaleString('fr-FR')} F</Text>
+          </View>
+        ) : null}
+        <View style={S.priceLine}>
+          <Text style={S.priceLabel}>
+            {deliveryDistanceKm != null
+              ? tr('Livraison · {km} km', { km: deliveryDistanceKm.toFixed(1).replace('.', ',') })
+              : tr('Livraison')}
           </Text>
-        </TouchableOpacity>
+          <Text style={S.priceValue}>
+            {deliveryFee > 0 ? `${deliveryFee.toLocaleString('fr-FR')} F` : tr('Gratuite')}
+          </Text>
+        </View>
+        {cart.deliveryDiscount > 0 ? (
+          <View style={S.priceLine}>
+            <Text style={S.priceLabel}>{tr('Livraison offerte')}</Text>
+            <Text style={[S.priceValue, { color: C.darkGreen }]}>−{cart.deliveryDiscount.toLocaleString('fr-FR')} F</Text>
+          </View>
+        ) : cart.freeDelivery?.missingXof > 0 && cart.freeDelivery.remainingThisMonth > 0 ? (
+          <Text style={[S.priceLabel, { color: C.darkGreen }]}>
+            {tr('Plus que {amount} pour la livraison offerte', {
+              amount: `${cart.freeDelivery.missingXof.toLocaleString('fr-FR')} F`,
+            })}
+          </Text>
+        ) : null}
+        {cart.orderPromotionDiscount > 0 ? (
+          <View style={S.priceLine}>
+            <Text style={S.priceLabel}>{tr('Promotion du restaurant')}</Text>
+            <Text style={[S.priceValue, { color: C.darkGreen }]}>−{cart.orderPromotionDiscount.toLocaleString('fr-FR')} F</Text>
+          </View>
+        ) : null}
+        {cart.tax > 0 ? (
+          <View style={S.priceLine}>
+            <Text style={S.priceLabel}>{tr('Taxe')}</Text>
+            <Text style={S.priceValue}>{cart.tax.toLocaleString('fr-FR')} F</Text>
+          </View>
+        ) : null}
+        {cart.discount > 0 ? (
+          <View style={S.priceLine}>
+            <Text style={S.priceLabel}>{tr('Code promo {code}', { code: cart.coupon?.code ?? '' })}</Text>
+            <Text style={[S.priceValue, { color: C.darkGreen }]}>−{cart.discount.toLocaleString('fr-FR')} F</Text>
+          </View>
+        ) : null}
+        {cart.pricingNotice ? <Text style={S.priceLabel}>{cart.pricingNotice}</Text> : null}
+        <View style={[S.priceLine, { marginTop: 2 }]}>
+          <Text style={S.priceTotalLabel}>{tr('Total')}</Text>
+          <Text style={S.priceTotalValue}>{total.toLocaleString('fr-FR')} FCFA</Text>
+        </View>
+        {tip > 0 ? (
+          <View style={S.priceLine}>
+            <Text style={S.priceLabel}>{tr('Pourboire pour le livreur')}</Text>
+            <Text style={S.priceValue}>+{tip.toLocaleString('fr-FR')} F</Text>
+          </View>
+        ) : null}
+        {address ? (
+          // Le bouton attend le devis du serveur : le montant affiché est
+          // alors exactement celui qui sera débité.
+          <TouchableOpacity
+            style={[S.payBtn, (loading || quoting) && S.payBtnLoading]}
+            onPress={quoting ? cart.refreshQuote : handlePay}
+            disabled={loading}
+            accessibilityRole="button"
+          >
+            {loading || quoting ? null : <Ionicons name="lock-closed" size={16} color="#FFFFFF" />}
+            <Text style={S.payBtnText}>
+              {loading
+                ? tr('Traitement en cours...')
+                : quoting
+                  ? tr('Calcul du total… (toucher pour réessayer)')
+                  : tr('Payer {amount} FCFA avec {method}', { amount, method: payment.label })}
+            </Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={S.payBtn} onPress={openAddress} accessibilityRole="button">
+            <Ionicons name="location" size={16} color="#FFFFFF" />
+            <Text style={S.payBtnText}>{tr('Choisir l’adresse de livraison')}</Text>
+          </TouchableOpacity>
+        )}
+        <Text style={S.payHint}>
+          {tr('Vous validerez le paiement dans l’app {method}.', { method: payment.label })}
+        </Text>
       </View>
     </View>
   );
@@ -313,73 +388,50 @@ export default function RecapCommandeScreen({ navigation }) {
 
 const styles = (C) => StyleSheet.create({
   container: { flex: 1, backgroundColor: C.cream },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16 },
-  backIcon: { fontSize: 22, color: C.darkGreen, padding: 4 },
-  headerTitle: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  stepBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingBottom: 16, gap: 0 },
-  stepItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stepCircle: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.mediumGray, justifyContent: 'center', alignItems: 'center' },
-  stepCircleDone: { backgroundColor: C.darkGreen },
-  stepNum: { fontSize: 12, fontFamily: Fonts.manrope.bold, color: C.white },
-  stepLabel: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.placeholder },
-  stepLabelActive: { color: C.darkGreen },
-  stepLine: { width: 32, height: 2, backgroundColor: C.mediumGray, marginHorizontal: 4 },
-  stepLineDone: { backgroundColor: C.darkGreen },
-  restaurantCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.white, borderRadius: 16, padding: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  restaurantEmojiBg: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.lightGray, justifyContent: 'center', alignItems: 'center' },
-  restaurantPhoto: { width: 48, height: 48, borderRadius: 24 },
-  restaurantEmoji: { fontSize: 26 },
-  restaurantInfo: { flex: 1, gap: 4 },
-  restaurantName: { fontSize: 15, fontFamily: Fonts.manrope.bold, color: C.charcoal },
-  restaurantMetaRow: { flexDirection: 'row', alignItems: 'center' },
-  restaurantMeta: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder },
-  modifyLink: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.gold },
-  card: { backgroundColor: C.white, borderRadius: 20, padding: 20, gap: 14, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { fontSize: 15, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  itemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  itemImageBg: { width: 48, height: 48, borderRadius: 12, backgroundColor: C.offWhite, justifyContent: 'center', alignItems: 'center' },
-  itemPhoto: { width: 48, height: 48, borderRadius: 12 },
-  itemEmoji: { fontSize: 26 },
-  itemInfo: { flex: 1, gap: 3 },
-  itemName: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: C.charcoal },
-  itemDesc: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder },
-  itemPrice: { fontSize: 14, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  divider: { height: 1, backgroundColor: C.offWhite, marginVertical: 4 },
-  addrRow: { flexDirection: 'row', gap: 12 },
-  addrIcon: { fontSize: 20, marginTop: 2 },
+  sectionTitle: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, marginTop: 2 },
+  card: { backgroundColor: C.white, borderRadius: 20, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+
+  mapBox: { height: 120, backgroundColor: '#E8EFE6', justifyContent: 'center', alignItems: 'center' },
+  mapImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
+  mapFallback: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.35 },
+  pinHalo: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(26,61,43,0.16)', justifyContent: 'center', alignItems: 'center' },
+  addrRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   addrText: { flex: 1, gap: 3 },
-  addrType: { fontSize: 12, fontFamily: Fonts.manrope.bold, color: C.darkGreen, textTransform: 'uppercase' },
-  addrAddress: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.charcoal },
-  addrEta: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.gold },
-  paymentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  paymentOption: { marginTop: 10, padding: 12, minHeight: 56, borderRadius: 14, borderWidth: 1.5, borderColor: C.lightGray },
-  paymentOptionActive: { borderColor: C.darkGreen, backgroundColor: C.offWhite },
-  radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: C.mediumGray, justifyContent: 'center', alignItems: 'center' },
-  radioOuterActive: { borderColor: C.darkGreen },
-  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.darkGreen },
-  paymentIcon: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
-  paymentEmoji: { fontSize: 24 },
-  paymentLogo: { width: 44, height: 44 },
+  addrLine: { fontSize: 15, fontFamily: Fonts.manrope.bold, color: C.charcoal },
+  addrType: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder },
+  modifyLink: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: C.darkGreen },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.mediumGray },
+  noteInput: { flex: 1, minHeight: 48, fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.charcoal },
+
+  paymentCard: { paddingHorizontal: 16 },
+  paymentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, paddingVertical: 8 },
+  paymentRowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.mediumGray },
+  paymentIcon: { width: 36, height: 36, borderRadius: 10, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  paymentEmoji: { fontSize: 22 },
+  paymentLogo: { width: 36, height: 36 },
   paymentInfo: { flex: 1, gap: 2 },
-  paymentName: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: C.charcoal },
+  paymentName: { fontSize: 15, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
   paymentSub: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder },
-  paymentSecure: { backgroundColor: C.darkGreen + '12', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
-  paymentSecureText: { fontSize: 11, fontFamily: Fonts.manrope.semiBold, color: C.darkGreen },
-  priceCard: { backgroundColor: C.white, borderRadius: 20, padding: 20, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  priceLine: { flexDirection: 'row', justifyContent: 'space-between' },
-  priceLabel: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.darkGray },
-  priceValue: { fontSize: 13, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
-  priceDivider: { height: 1, backgroundColor: C.offWhite },
-  priceTotalLabel: { fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  priceTotalValue: { fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  legalNote: { fontSize: 11, fontFamily: Fonts.manrope.regular, color: C.placeholder, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8 },
+
+  tipCard: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  tipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tipChip: { minHeight: 40, paddingHorizontal: 16, borderRadius: 100, borderWidth: 1, borderColor: C.mediumGray, justifyContent: 'center', alignItems: 'center' },
+  tipChipActive: { backgroundColor: C.darkGreen, borderColor: C.darkGreen },
+  tipChipText: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
+  tipChipTextActive: { color: '#FFFFFF' },
+
+  legalNote: { fontSize: 11, fontFamily: Fonts.manrope.regular, color: C.placeholder, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8, marginTop: 8 },
   legalLink: { color: C.gold, fontFamily: Fonts.manrope.semiBold },
-  payBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: C.white, paddingHorizontal: 20, paddingTop: 12, gap: 10, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 10 },
-  payBarTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  payBarLabel: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder },
-  payBarAmount: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  payBtn: { height: 60, backgroundColor: C.darkGreen, borderRadius: 100, justifyContent: 'center', alignItems: 'center' },
+
+  payBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: C.white, paddingHorizontal: 20, paddingTop: 14, gap: 6, borderTopLeftRadius: 24, borderTopRightRadius: 24, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 10 },
+  priceLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  priceLabel: { flexShrink: 1, fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.darkGray },
+  priceValue: { fontSize: 13, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
+  priceTotalLabel: { fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.charcoal },
+  priceTotalValue: { fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.charcoal },
+  payBtn: { marginTop: 8, height: 56, backgroundColor: '#1A3D2B', borderRadius: 100, flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16 },
   payBtnLoading: { backgroundColor: C.mediumGreen },
-  payBtnText: { color: C.white, fontSize: 17, fontFamily: Fonts.manrope.bold },
+  payBtnText: { color: '#FFFFFF', fontSize: 16, fontFamily: Fonts.manrope.bold },
+  payHint: { fontSize: 11, fontFamily: Fonts.manrope.regular, color: C.placeholder, textAlign: 'center' },
 });
+

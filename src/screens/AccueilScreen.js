@@ -1,38 +1,56 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, Pressable, ActivityIndicator } from 'react-native';
+import React, { useState, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, Pressable, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
+import { NAV_CLEARANCE } from '../components/BottomNavBar';
+import { useUnreadNotifications } from '../hooks/useUnreadNotifications';
 import ClosedOverlay from '../components/ClosedOverlay';
 import CoverImage from '../components/CoverImage';
 import { Alert } from '../components/AppAlert';
-import { listRestaurantsNearby, toRestaurantCard, neighborhoodOf } from '../api/restaurants';
+import { listRestaurantsNearby, listNearbyDishes, toRestaurantCard, shortAddress } from '../api/restaurants';
 import { favoriteIds, toggleFavorite, hasSession } from '../api/favorites';
 import { reverseGeocode } from '../api/geo';
 import { askLocationPermission } from '../utils/askLocation';
-import { POSTICHES } from '../constants/postiches';
+import CategoryTiles from '../components/CategoryTiles';
+import { useFavoriteDishes } from '../hooks/useFavoriteDishes';
 import { useTr } from '../context/LanguageContext';
-import { useActiveOrder } from '../context/OrderContext';
-import { useCart } from '../context/CartContext';
-import { needsOnlinePayment } from '../api/tracking';
+import { useUser } from '../hooks/useUser';
+import ActiveOrders from '../components/ActiveOrders';
+import { goToMain } from '../navigation/goToMain';
+import { requestTab, setSearchOrigin } from '../navigation/navTabStore';
 
 // Seuils réels derrière les libellés de filtres, par position dans
 // h.deliveryOptions / h.timeOptions. On indexe plutôt qu'on ne lit le texte :
 // les libellés sont traduits, leur analyse casserait en anglais.
-const DELIVERY_FEE_MAX = [0, 500, 1000];
-const DELIVERY_TIME_MAX = [20, 30, 45];
+// Frais de livraison (FCFA) : « moins de 1 500 », « 2 000 », « 2 500 », « 3 000 ».
+const DELIVERY_FEE_MAX = [1500, 2000, 2500, 3000];
+// Temps de préparation maximal (min) : de 15 à 40 par pas de 5.
+const PREP_TIME_MAX = [15, 20, 25, 30, 35, 40];
 
 // Boutons ronds de 40 px (favoris, filtres) : zone de tap portée à 48 px.
 const ROUND_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 };
 
-/** Durée de préparation en minutes, telle que déclarée par le restaurateur. */
-function prepMinutes(resto) {
-  const min = resto.raw?.prepTimeMin;
-  return typeof min === 'number' ? min : null;
+// Section « Plats » : restaurants les plus proches retenus, et plats par restaurant.
+const DISH_RESTAURANTS = 6;
+const DISHES_PER_RESTAURANT = 2;
+
+/**
+ * Libellé de position de l'en-tête : les deux premiers segments de l'adresse
+ * (« Rue 10, Médina ») plutôt que le seul premier, qui ne situe pas le client.
+ * Retombe sur le nom du lieu quand l'adresse n'a qu'un segment.
+ */
+function shortLocation(place) {
+  const parts = String(place?.address ?? '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) return parts.slice(0, 2).join(', ');
+  return place?.name ?? place?.address ?? null;
 }
 
 export default function AccueilScreen({ navigation }) {
@@ -40,16 +58,13 @@ export default function AccueilScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const C = useColors();
   const { t } = useLang();
+  const unreadNotifs = useUnreadNotifications();
   const h = t.home;
-  // Commande en cours : rappelée en tête d'accueil. Le client qui attend son
-  // repas devait passer par l'onglet Commandes pour la retrouver.
-  const { order: activeOrder } = useActiveOrder();
-  const { setLastOrder } = useCart();
-  const openActiveOrder = () => {
-    if (!activeOrder) return;
-    setLastOrder(activeOrder);
-    navigation.navigate('Suivi');
-  };
+  const { width: screenWidth } = useWindowDimensions();
+  // Une carte et demie à l'écran : la suivante dépasse, ce qui invite à faire défiler.
+  const cardWidth = Math.round(screenWidth * 0.62);
+  const { user } = useUser();
+  const firstName = user?.name?.trim().split(/\s+/)[0] ?? '';
   // null = aucun filtre : tous les restaurants s'affichent. Cliquer sur un
   // postiche ne laisse plus voir que les restaurants qui l'ont choisi ;
   // cliquer à nouveau dessus retire le filtre.
@@ -63,9 +78,9 @@ export default function AccueilScreen({ navigation }) {
   // Favoris du client, pour colorer les cœurs des cartes.
   const [favIds, setFavIds] = useState(new Set());
   const [favPending, setFavPending] = useState([]);
-  // Quartier de chaque restaurant, résolu par géocodage inverse de ses
-  // coordonnées — affiché sur la carte à la place d'une distance au client.
-  const [neighborhoods, setNeighborhoods] = useState({});
+  // Plats favoris (cœurs des cartes de plats) et mode « favoris seulement ».
+  const dishFavs = useFavoriteDishes(navigation);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
 
   // Quartier réel de l'utilisateur, affiché dans la barre du haut.
@@ -93,14 +108,6 @@ export default function AccueilScreen({ navigation }) {
       const { items, position } = await listRestaurantsNearby();
       const cards = items.map(toRestaurantCard);
       setRestaurants(cards);
-      // Géocodage inverse par restaurant, en parallèle — un échec isolé
-      // (établissement sans coordonnées, requête en erreur) laisse
-      // simplement son quartier absent plutôt que de bloquer les autres.
-      cards.forEach((c) => {
-        neighborhoodOf(c).then((label) => {
-          if (label) setNeighborhoods((prev) => ({ ...prev, [c.id]: label }));
-        });
-      });
       setLocationDenied(!position);
 
       if (!position) {
@@ -114,7 +121,7 @@ export default function AccueilScreen({ navigation }) {
       // refus Mapbox se traduit par un en-tête muet, impossible à diagnostiquer.
       try {
         const place = await reverseGeocode(position.latitude, position.longitude);
-        if (place) setLocationLabel(place.name ?? place.address);
+        if (place) setLocationLabel(shortLocation(place));
         else {
           // eslint-disable-next-line no-console
           if (__DEV__) console.warn('[accueil] géocodage inverse sans résultat pour', position);
@@ -177,9 +184,20 @@ export default function AccueilScreen({ navigation }) {
     }
   };
 
+  // Plats des restaurants les plus proches. Un échec ne fait que masquer la
+  // section : les restaurants restent l'essentiel de l'écran.
+  const [dishes, setDishes] = useState([]);
+  const loadDishes = useCallback(async () => {
+    try {
+      setDishes(await listNearbyDishes({ restaurants: DISH_RESTAURANTS }));
+    } catch {
+      setDishes([]);
+    }
+  }, []);
+
   // Rechargé à chaque affichage : la permission a pu être accordée entre-temps
   // (depuis les réglages du téléphone ou l'écran d'adresse).
-  useFocusEffect(useCallback(() => { load(false); loadFavorites(); }, [load, loadFavorites]));
+  useFocusEffect(useCallback(() => { load(false); loadFavorites(); loadDishes(); }, [load, loadFavorites, loadDishes]));
 
   // Index de l'option choisie (null = filtre inactif).
   const [maxLivraison, setMaxLivraison] = useState(null);
@@ -187,20 +205,82 @@ export default function AccueilScreen({ navigation }) {
 
   const activeFiltersCount = [maxLivraison, maxTemps].filter((v) => v != null).length;
   const S = styles(C);
+  const searchFieldRef = useRef(null);
 
   // Filtres réellement appliqués à la liste reçue. Ni les frais ni la durée
   // de préparation ne sont des paramètres de GET /restaurants : le tri se
   // fait donc ici, sur les données du serveur.
-  const visibleRestaurants = restaurants
+  const favoriteRestaurants = restaurants.filter((r) => favIds.has(r.id));
+  // Mes plats favoris ET tous les plats de mes restaurants favoris.
+  const favoriteDishes = dishes.filter((d) => dishFavs.ids.has(d.id) || favIds.has(d.resto?.id));
+
+  // Mode « favoris » : seules les catégories de mes restaurants et de mes
+  // plats favoris sont proposées, et la page ne montre que ces favoris.
+  const favoriteCategories = favoritesOnly
+    ? [...new Set([
+        ...favoriteRestaurants.flatMap((r) => r.postiches ?? []),
+        ...favoriteDishes.flatMap((d) => d.postiches ?? []),
+      ])]
+    : null;
+
+  const toggleFavoritesOnly = () => {
+    setFavoritesOnly((v) => !v);
+    // Une catégorie choisie avant pourrait ne plus exister parmi les favoris.
+    setActivePostiche(null);
+  };
+
+  // Filtres de la feuille : frais de livraison et temps de préparation du
+  // restaurant. Les plats affichés plus bas suivent les restaurants retenus.
+  const passesFilters = (r) =>
+    (maxLivraison == null || (r.deliveryFee ?? 0) <= DELIVERY_FEE_MAX[maxLivraison])
+    && (maxTemps == null || (r.prepMin ?? 20) <= PREP_TIME_MAX[maxTemps]);
+
+  const visibleRestaurants = (favoritesOnly ? favoriteRestaurants : restaurants)
     .filter((r) => !activePostiche || r.postiches?.includes(activePostiche))
-    .filter((r) => maxLivraison == null || (r.deliveryFee ?? 0) <= DELIVERY_FEE_MAX[maxLivraison])
-    .filter((r) => {
-      if (maxTemps == null) return true;
-      const min = prepMinutes(r);
-      // Restaurant sans durée déclarée : on ne le fait pas passer pour
-      // rapide, on l'écarte du filtre « moins de X min ».
-      return min != null && min <= DELIVERY_TIME_MAX[maxTemps];
-    });
+    .filter(passesFilters);
+
+  // Deux plats par restaurant, restaurants dans l'ordre de proximité, en
+  // respectant les filtres appliqués à la liste ci-dessus.
+  const homeDishes = (() => {
+    // Catégorie choisie : celle du plat lui-même (un plat en a plusieurs).
+    const inCategory = (d) => !activePostiche || d.postiches?.includes(activePostiche);
+    // Mode favoris : tous mes plats favoris, sans plafond par restaurant.
+    if (favoritesOnly) return favoriteDishes.filter((d) => inCategory(d) && (!d.resto || passesFilters(d.resto)));
+
+    const visibleIds = new Set(visibleRestaurants.map((r) => r.id));
+    const perRestaurant = new Map();
+    const picked = [];
+    for (const dish of dishes) {
+      const id = dish.resto?.id;
+      if (!visibleIds.has(id) || !inCategory(dish)) continue;
+      const n = perRestaurant.get(id) ?? 0;
+      if (n >= DISHES_PER_RESTAURANT) continue;
+      perRestaurant.set(id, n + 1);
+      picked.push(dish);
+    }
+    return picked;
+  })();
+
+  // Changement d'onglet sur place : `goToMain` réinitialisait toute la
+  // navigation, et l'app entière se redessinait d'un coup. Il ne sert plus que
+  // de repli si l'écran des onglets n'est pas monté.
+  const openTab = (tab, options) => {
+    if (!requestTab(tab, options)) goToMain(navigation, tab, options);
+  };
+
+  // Faux champ → vraie barre de Recherche : on note où il se trouve à
+  // l'écran, la page Recherche fait glisser sa barre depuis là.
+  const openSearch = () => {
+    const field = searchFieldRef.current;
+    if (field?.measureInWindow) {
+      field.measureInWindow((_x, y) => {
+        setSearchOrigin(y);
+        openTab('Recherche', { focusSearch: true });
+      });
+    } else {
+      openTab('Recherche', { focusSearch: true });
+    }
+  };
 
   return (
     <View style={S.container}>
@@ -212,52 +292,52 @@ export default function AccueilScreen({ navigation }) {
         showLocation
         location={locationLabel ?? (locationDenied ? tr('Activer ma position') : tr('Dakar, Sénégal'))}
         onLocationPress={locationDenied ? () => load(true) : undefined}
+        onBellPress={() => navigation.navigate('Notifications')}
+        unreadCount={unreadNotifs}
         onCartPress={() => navigation.navigate('Panier')}
       />
 
-      <ScrollView showsVerticalScrollIndicator={false} style={S.scrollView} contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView showsVerticalScrollIndicator={false} style={S.scrollView} contentContainerStyle={{ paddingBottom: NAV_CLEARANCE }}>
 
-        {activeOrder ? (
-          <TouchableOpacity style={S.activeOrderBanner} onPress={openActiveOrder} accessibilityRole="button" activeOpacity={0.85}>
-            <MaterialCommunityIcons name="motorbike" size={24} color="#FFFFFF" />
-            <View style={S.activeOrderText}>
-              <Text style={S.activeOrderTitle} numberOfLines={1}>
-                {tr('Commande en cours · {restaurant}', { restaurant: activeOrder.restaurant?.name ?? '' })}
-              </Text>
-              <Text style={S.activeOrderSub} numberOfLines={1}>
-                {needsOnlinePayment(activeOrder)
-                  ? tr('Paiement en attente — touchez pour payer')
-                  : (t.orders.serverStatus?.[activeOrder.status] ?? activeOrder.status)}
-              </Text>
-            </View>
-            <Text style={S.activeOrderChevron}>›</Text>
-          </TouchableOpacity>
-        ) : null}
+        <View style={S.greeting}>
+          <Text style={S.greetingHello}>
+            {firstName ? tr('Bonjour {name},', { name: firstName }) : tr('Bonjour,')}
+          </Text>
+          <Text style={S.greetingTitle}>{tr("Qu'est-ce qu'on mange ?")}</Text>
+        </View>
 
-        {/* Les restaurants viennent juste après les catégories : le grand
-            titre et les trois blocs-photos qui les précédaient repoussaient
-            la liste sous la ligne de flottaison. */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={S.categoriesScroll} contentContainerStyle={S.categoriesContent}>
-          {POSTICHES.map((p) => (
-            <TouchableOpacity
-              key={p}
-              style={[S.categoryBtn, activePostiche === p && S.categoryBtnActive]}
-              onPress={() => setActivePostiche((prev) => (prev === p ? null : p))}
-            >
-              <Text style={[S.categoryText, activePostiche === p && S.categoryTextActive]}>{p}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {/* Faux champ : taper dessus ouvre l'onglet Recherche, où la saisie a lieu. */}
+        <TouchableOpacity
+          ref={searchFieldRef}
+          style={S.searchField}
+          onPress={openSearch}
+          activeOpacity={0.8}
+          accessibilityRole="search"
+          accessibilityLabel={tr('Plat, restaurant, quartier…')}
+        >
+          <Ionicons name="search-outline" size={18} color={C.placeholder} />
+          <Text style={S.searchFieldText} numberOfLines={1}>{tr('Plat, restaurant, quartier…')}</Text>
+        </TouchableOpacity>
 
+        <ActiveOrders navigation={navigation} />
+
+        {/* Catégories : chaque tuile filtre les restaurants par spécialité ;
+            toucher à nouveau la tuile active retire le filtre. */}
         <View style={S.sectionContainer}>
           <View style={S.sectionHeader}>
-            <View>
-              <Text style={S.sectionTitle}>{h.partnersTitle}</Text>
-              <Text style={S.sectionSubtitle}>{h.partnersSubtitle}</Text>
-            </View>
+            <Text style={S.sectionTitle}>{tr('Catégories')}</Text>
             <View style={S.headerActions}>
-              <TouchableOpacity style={S.filterBtn} onPress={() => navigation.navigate('Favoris')} hitSlop={ROUND_HIT_SLOP} accessibilityRole="button" accessibilityLabel={tr('Mes favoris')}>
-                <Ionicons name="heart-outline" size={20} color={C.darkGreen} />
+              {/* Cœur : n'afficher que mes favoris (restaurants et plats) et
+                  les catégories qui leur correspondent. */}
+              <TouchableOpacity
+                style={[S.filterBtn, favoritesOnly && S.filterBtnFavorite]}
+                onPress={toggleFavoritesOnly}
+                hitSlop={ROUND_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityState={{ selected: favoritesOnly }}
+                accessibilityLabel={tr('Afficher mes favoris')}
+              >
+                <Ionicons name={favoritesOnly ? 'heart' : 'heart-outline'} size={20} color={favoritesOnly ? C.favorite : C.darkGreen} />
               </TouchableOpacity>
               <TouchableOpacity style={S.filterBtn} onPress={() => setShowFilter(true)} hitSlop={ROUND_HIT_SLOP} accessibilityRole="button" accessibilityLabel={activeFiltersCount > 0 ? tr('Filtres ({n} actifs)', { n: activeFiltersCount }) : tr('Filtres')}>
                 <Ionicons name="options-outline" size={20} color={C.darkGreen} />
@@ -266,6 +346,16 @@ export default function AccueilScreen({ navigation }) {
                 )}
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+        <CategoryTiles active={activePostiche} onSelect={setActivePostiche} only={favoriteCategories} style={S.categoriesScroll} />
+
+        <View style={S.sectionContainer}>
+          <View style={S.sectionHeader}>
+            <Text style={S.sectionTitle}>{h.partnersTitle}</Text>
+            <TouchableOpacity onPress={() => openTab('Recherche', { searchSection: 'Restaurants' })} hitSlop={ROUND_HIT_SLOP} accessibilityRole="button">
+              <Text style={S.seeAll}>{tr('Tout voir')}</Text>
+            </TouchableOpacity>
           </View>
 
           {loading && restaurants.length === 0 && (
@@ -292,59 +382,119 @@ export default function AccueilScreen({ navigation }) {
             </View>
           )}
 
-          {!error && restaurants.length > 0 && visibleRestaurants.length === 0 && (
-            <Text style={S.emptyText}>{tr('Aucun restaurant ne correspond à vos filtres.')}</Text>
+          {favoritesOnly && favoriteRestaurants.length === 0 && favoriteDishes.length === 0 && (
+            <View style={S.stateBox}>
+              <Ionicons name="heart-outline" size={36} color={C.placeholder} />
+              <Text style={S.stateText}>{tr('Aucun favori pour le moment. Touchez le cœur d’un restaurant ou d’un plat pour le retrouver ici.')}</Text>
+            </View>
           )}
 
-          {visibleRestaurants.map((resto) => (
-            <TouchableOpacity key={resto.id} style={S.restaurantCard} onPress={() => navigation.navigate('DetailRestaurant', { restaurant: resto })}>
-              <View style={S.restaurantImageContainer}>
-                {/* Visuel neutre quand l'établissement n'a pas de photo ou
-                    qu'elle ne se charge pas — plutôt qu'un cadre vide. */}
-                <CoverImage source={resto.image} />
-                <TouchableOpacity
-                  style={S.cardHeartBtn}
-                  onPress={() => basculerFavori(resto)}
-                  disabled={favPending.includes(resto.id)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={favIds.has(resto.id) ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
-                >
-                  <Ionicons
-                    name={favIds.has(resto.id) ? 'heart' : 'heart-outline'}
-                    size={18}
-                    color={favIds.has(resto.id) ? '#EF4444' : C.charcoal}
-                  />
-                </TouchableOpacity>
-                {!resto.isOpen && <ClosedOverlay />}
-              </View>
-              <View style={[S.restaurantInfo, !resto.isOpen && S.restaurantInfoClosed]}>
-                <Text style={S.restaurantName}>{resto.name}</Text>
-                <Text style={S.restaurantCuisine}>{resto.cuisine}</Text>
-                <View style={S.restaurantMeta}>
-                  <Ionicons name="time-outline" size={14} color={C.charcoal} />
-                  <Text style={S.restaurantTime}>{resto.time}</Text>
-                  {/* Frais de livraison sur la carte : le client compare
-                      sans ouvrir chaque fiche. */}
-                  <View style={S.metaDot} />
-                  <Ionicons name="bicycle-outline" size={14} color={C.charcoal} />
-                  <Text style={S.restaurantTime}>
-                    {resto.deliveryFee > 0 ? `${resto.deliveryFee.toLocaleString()} FCFA` : tr('Livraison offerte')}
-                  </Text>
-                  {/* Quartier affiché seulement s'il a pu être résolu par
-                      géocodage inverse — sinon on n'invente pas un lieu. */}
-                  {neighborhoods[resto.id] && (
-                    <>
-                      <View style={S.metaDot} />
-                      <Ionicons name="location-outline" size={14} color={C.charcoal} />
-                      <Text style={S.restaurantTime}>{neighborhoods[resto.id]}</Text>
-                    </>
-                  )}
-                </View>
-              </View>
-            </TouchableOpacity>
-          ))}
+          {favoritesOnly && favoriteRestaurants.length === 0 && favoriteDishes.length > 0 && (
+            <Text style={S.emptyText}>{tr('Aucun restaurant favori.')}</Text>
+          )}
+
+          {!favoritesOnly && !error && restaurants.length > 0 && visibleRestaurants.length === 0 && (
+            <Text style={S.emptyText}>{tr('Aucun restaurant ne correspond à vos filtres.')}</Text>
+          )}
         </View>
+
+        {visibleRestaurants.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={S.carousel} contentContainerStyle={S.carouselContent}>
+            {visibleRestaurants.map((resto) => (
+              <TouchableOpacity key={resto.id} style={[S.restaurantCard, { width: cardWidth }]} activeOpacity={0.9} onPress={() => navigation.navigate('DetailRestaurant', { restaurant: resto })}>
+                <View style={S.restaurantImageContainer}>
+                  {/* Visuel neutre quand l'établissement n'a pas de photo ou
+                      qu'elle ne se charge pas — plutôt qu'un cadre vide. */}
+                  <CoverImage source={resto.image} />
+                  {/* Préparation (couverts) puis livraison estimée (moto). */}
+                  <View style={S.timeBadge}>
+                    <Ionicons name="restaurant-outline" size={11} color={C.charcoal} />
+                    <Text style={S.timeBadgeText}>{resto.time}</Text>
+                    <View style={S.timeBadgeDot} />
+                    <Ionicons name="bicycle-outline" size={12} color={C.charcoal} />
+                    <Text style={S.timeBadgeText}>{resto.eta}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={S.cardHeartBtn}
+                    onPress={() => basculerFavori(resto)}
+                    disabled={favPending.includes(resto.id)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={favIds.has(resto.id) ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
+                  >
+                    <Ionicons
+                      name={favIds.has(resto.id) ? 'heart' : 'heart-outline'}
+                      size={16}
+                      color={favIds.has(resto.id) ? C.favorite : C.charcoal}
+                    />
+                  </TouchableOpacity>
+                  {!resto.isOpen && <ClosedOverlay />}
+                </View>
+                <View style={[S.restaurantInfo, !resto.isOpen && S.restaurantInfoClosed]}>
+                  <View style={S.nameRow}>
+                    <Text style={S.restaurantName} numberOfLines={1}>{resto.name}</Text>
+                    {resto.rating ? (
+                      <Text style={S.rating}>
+                        <Text style={S.ratingStar}>★ </Text>{resto.rating}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {/* Localisation du restaurant, juste sous sa note. */}
+                  {shortAddress(resto.address) ? (
+                    <View style={S.locationRow}>
+                      <Ionicons name="location-outline" size={13} color={C.placeholder} />
+                      <Text style={S.restaurantLocation} numberOfLines={1}>{shortAddress(resto.address)}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
+
+        {/* Plats : les deux premiers de chacun des restaurants les plus
+            proches, dans l'ordre de proximité renvoyé par le serveur. */}
+        {homeDishes.length > 0 && (
+          <>
+            <View style={[S.sectionContainer, S.dishesHeader]}>
+              <View style={S.sectionHeader}>
+                <Text style={S.sectionTitle}>{t.search.dishes}</Text>
+                <TouchableOpacity onPress={() => openTab('Recherche', { searchSection: 'Plats' })} hitSlop={ROUND_HIT_SLOP} accessibilityRole="button">
+                  <Text style={S.seeAll}>{tr('Tout voir')}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={S.carousel} contentContainerStyle={S.carouselContent}>
+              {homeDishes.map((dish) => (
+                <TouchableOpacity key={dish.id} style={S.dishCard} activeOpacity={0.9} onPress={() => navigation.navigate('DetailPlat', { item: dish })}>
+                  <View style={S.dishImage}>
+                    <CoverImage source={dish.image} iconSize={28} />
+                    {dish.resto?.isOpen === false && <ClosedOverlay />}
+                    <TouchableOpacity
+                      style={S.cardHeartBtn}
+                      onPress={() => dishFavs.toggle(dish)}
+                      disabled={dishFavs.pending.includes(dish.id)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={dishFavs.ids.has(dish.id) ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
+                    >
+                      <Ionicons
+                        name={dishFavs.ids.has(dish.id) ? 'heart' : 'heart-outline'}
+                        size={16}
+                        color={dishFavs.ids.has(dish.id) ? C.favorite : C.charcoal}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                  <View style={[S.dishInfo, dish.resto?.isOpen === false && S.restaurantInfoClosed]}>
+                    <Text style={S.dishName} numberOfLines={1}>{dish.name}</Text>
+                    <Text style={S.dishResto} numberOfLines={1}>{dish.restaurant}</Text>
+                    <Text style={S.dishPrice}>{dish.price.toLocaleString()} FCFA</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        )}
       </ScrollView>
 
       <Modal visible={showFilter} transparent animationType="slide" onRequestClose={() => setShowFilter(false)}>
@@ -361,7 +511,7 @@ export default function AccueilScreen({ navigation }) {
               n'était appliqué, et le serveur classe déjà par proximité. */}
           {[
             { label: h.deliveryFee, items: h.deliveryOptions, active: maxLivraison, setActive: setMaxLivraison },
-            { label: h.deliveryTime, items: h.timeOptions, active: maxTemps, setActive: setMaxTemps },
+            { label: h.prepTime, items: h.timeOptions, active: maxTemps, setActive: setMaxTemps },
           ].map(({ label, items, active, setActive }) => (
             <View key={label}>
               <Text style={S.filterGroupLabel}>{label}</Text>
@@ -386,20 +536,31 @@ export default function AccueilScreen({ navigation }) {
 const styles = (C) => StyleSheet.create({
   container: { flex: 1, backgroundColor: C.cream },
   scrollView: { flex: 1 },
-  activeOrderBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 24, marginTop: 16, paddingHorizontal: 16, paddingVertical: 12, minHeight: 56, borderRadius: 16, backgroundColor: C.darkGreen },
-  activeOrderText: { flex: 1, gap: 2 },
-  activeOrderTitle: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: '#FFFFFF' },
-  activeOrderSub: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: 'rgba(255,255,255,0.85)' },
-  activeOrderChevron: { fontSize: 24, color: '#FFFFFF' },
-  categoriesScroll: { marginTop: 16, flexGrow: 0 },
-  categoriesContent: { paddingHorizontal: 24 },
-  categoryBtn: { height: 44, paddingHorizontal: 18, borderRadius: 100, backgroundColor: C.lightGray, justifyContent: 'center', alignItems: 'center', marginRight: 8 },
-  categoryBtnActive: { backgroundColor: C.darkGreen },
-  categoryText: { fontSize: 15, fontFamily: Fonts.manrope.bold, color: C.charcoal },
-  categoryTextActive: { color: '#FFFFFF' },
+  greeting: { paddingHorizontal: 24, marginTop: 20, gap: 2 },
+  greetingHello: { fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.darkGray },
+  greetingTitle: { fontSize: 26, lineHeight: 32, fontFamily: Fonts.epilogue.black, color: C.darkGreen },
+  searchField: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 24, marginTop: 16, height: 52, paddingHorizontal: 16, borderRadius: 16, backgroundColor: C.white, borderWidth: 1, borderColor: C.border },
+  searchFieldText: { flex: 1, fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.placeholder },
+  categoriesScroll: { marginTop: 12, flexGrow: 0 },
   sectionContainer: { paddingHorizontal: 24, marginTop: 20, gap: 16 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  sectionTitle: { fontSize: 24, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, lineHeight: 32 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sectionTitle: { fontSize: 20, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, lineHeight: 28 },
+  seeAll: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.activeGreen },
+  carousel: { marginTop: 12, flexGrow: 0 },
+  carouselContent: { paddingHorizontal: 24, gap: 14 },
+  dishesHeader: { marginTop: 24 },
+  timeBadge: { position: 'absolute', top: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.92)' },
+  timeBadgeDot: { width: 3, height: 3, borderRadius: 1.5, backgroundColor: C.placeholder, marginHorizontal: 2 },
+  timeBadgeText: { fontSize: 11, fontFamily: Fonts.manrope.bold, color: C.charcoal },
+  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  rating: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.charcoal },
+  ratingStar: { color: C.activeGold },
+  dishCard: { width: 156 },
+  dishImage: { height: 112, borderRadius: 16, overflow: 'hidden' },
+  dishInfo: { paddingTop: 8, gap: 2 },
+  dishName: { fontSize: 14, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
+  dishResto: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.darkGray },
+  dishPrice: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.charcoal },
   sectionSubtitle: { fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.darkGray, marginTop: 4 },
   emptyText: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.placeholder, paddingVertical: 8 },
   stateBox: { alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 36 },
@@ -407,18 +568,21 @@ const styles = (C) => StyleSheet.create({
   retryBtn: { height: 46, paddingHorizontal: 24, borderRadius: 100, backgroundColor: C.darkGreen, justifyContent: 'center', alignItems: 'center' },
   retryBtnText: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.manrope.bold },
   headerActions: { flexDirection: 'row', gap: 8 },
-  cardHeartBtn: { position: 'absolute', top: 12, right: 12, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.9)', justifyContent: 'center', alignItems: 'center' },
+  cardHeartBtn: { position: 'absolute', top: 8, left: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.9)', justifyContent: 'center', alignItems: 'center' },
+  filterBtnFavorite: { backgroundColor: 'rgba(31,138,76,0.15)', borderWidth: 1.5, borderColor: C.favorite },
   filterBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.offWhite, justifyContent: 'center', alignItems: 'center', position: 'relative' },
   filterBadge: { position: 'absolute', top: -2, right: -2, width: 16, height: 16, borderRadius: 8, backgroundColor: C.darkGreen, justifyContent: 'center', alignItems: 'center' },
   filterBadgeText: { color: '#FFFFFF', fontSize: 9, fontFamily: Fonts.manrope.bold },
-  restaurantCard: { backgroundColor: C.offWhite, borderRadius: 16, overflow: 'hidden' },
-  restaurantImageContainer: { height: 180, position: 'relative', overflow: 'hidden' },
-  restaurantInfo: { padding: 16, gap: 4 },
+  restaurantCard: {},
+  restaurantImageContainer: { height: 132, position: 'relative', overflow: 'hidden', borderRadius: 20 },
+  restaurantInfo: { paddingTop: 10, gap: 2 },
   // Le texte s'estompe aussi : le voile seul ne suffit pas quand on parcourt
   // la liste au pouce, sans regarder les photos.
   restaurantInfoClosed: { opacity: 0.5 },
-  restaurantName: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  restaurantCuisine: { fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.darkGray },
+  restaurantName: { flexShrink: 1, fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  restaurantLocation: { flex: 1, fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder },
+  restaurantCuisine: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.darkGray },
   restaurantMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   metaDot: { width: 3, height: 3, borderRadius: 1.5, backgroundColor: C.placeholder, marginHorizontal: 4 },
   restaurantTime: { fontSize: 13, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },

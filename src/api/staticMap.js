@@ -19,6 +19,14 @@ export async function staticMapUri({
   width = 640,
   height = 320,
   zoom,
+  // Suivi de commande : position du livreur (3ᵉ repère), tracé de
+  // l'itinéraire (polyline renvoyée par /geo/route) et repères illustrés.
+  viaLatitude,
+  viaLongitude,
+  polyline,
+  labeled = false,
+  // Marges du cadrage automatique : { top, right, bottom, left } en points.
+  padding,
 }) {
   if (latitude == null || longitude == null) return null;
   const token = await getToken();
@@ -35,6 +43,17 @@ export async function staticMapUri({
     params.set('toLongitude', String(toLongitude));
   }
   if (zoom != null) params.set('zoom', String(zoom));
+  if (viaLatitude != null && viaLongitude != null) {
+    params.set('viaLatitude', String(viaLatitude));
+    params.set('viaLongitude', String(viaLongitude));
+  }
+  if (polyline) params.set('polyline', polyline);
+  if (labeled) params.set('labeled', 'true');
+  if (padding) {
+    const p = [padding.top, padding.right, padding.bottom, padding.left]
+      .map((v) => Math.max(0, Math.min(999, Math.round(v ?? 0))));
+    params.set('padding', p.join(','));
+  }
 
   return {
     uri: `${API_URL}/geo/static-map?${params}`,

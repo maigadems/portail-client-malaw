@@ -27,7 +27,7 @@ describe('traductions', () => {
       'COUPON_EXPIRED', 'COUPON_LIMIT_REACHED', 'COUPON_MIN_ORDER', 'COUPON_ALREADY_USED',
       'ORDER_NOT_DELIVERED', 'ALREADY_REVIEWED', 'NOT_ORDER_PARTY', 'DISPUTE_ALREADY_OPEN',
       'ACCOUNT_DELETE_BLOCKED', 'PAYMENT_METHOD_NOT_ALLOWED', 'PAYMENT_SIMULATION_DISABLED',
-      'ADDRESS_IN_USE',
+      'ADDRESS_IN_USE', 'PRICE_CHANGED', 'APP_UPDATE_REQUIRED',
     ];
     for (const code of clientFacing) {
       expect(translations.fr.errors.codes[code]).toEqual(expect.any(String));

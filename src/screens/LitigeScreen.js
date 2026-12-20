@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
+import TopBar from '../components/TopBar';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { useCart } from '../context/CartContext';
-import { createDispute, DISPUTE_CATEGORIES, DISPUTE_STATUS_LABELS } from '../api/disputes';
+import { createDispute, buildDisputePayload, estimateClaim, DISPUTE_STATUS_LABELS, DISPUTE_TARGETS, DISPUTE_REQUESTS, MAX_DISPUTE_PHOTOS } from '../api/disputes';
+import { uploadImage } from '../api/uploads';
+import { pickDisputePhoto } from '../utils/pickDisputePhoto';
 import { listMyOrders } from '../api/orders';
 import { Alert } from '../components/AppAlert';
 import { goToMain } from '../navigation/goToMain';
@@ -16,8 +19,6 @@ import { dateLocale, tr } from '../i18n/tr';
 // commande : au-delà, le client ne signale plus « à chaud ».
 const PICKER_SIZE = 10;
 
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function LitigeScreen({ navigation, route }) {
   const C = useColors();
@@ -30,10 +31,54 @@ export default function LitigeScreen({ navigation, route }) {
   // `lastOrder` sert de repli quand on arrive ici autrement.
   const presetOrder = route?.params?.order ?? lastOrder ?? null;
 
-  const [category, setCategory] = useState(null);
+  // Parcours en trois temps : 1) un plat ou la livraison (décide qui traite :
+  // le restaurant ou Malaw), 2) un remboursement ou autre chose, 3) une
+  // explication.
+  const [target, setTarget] = useState(null);
+  const [request, setRequest] = useState(null); // 'REFUND' | 'OTHER'
+  // Plats concernés (réclamation « plat ») : repris en tête de l'explication
+  // pour que le restaurant sache tout de suite de quoi il s'agit.
+  // { [orderItemId]: quantité } — le support s'en sert pour un remboursement
+  // à l'article (cahier Finance, phase 2.4).
+  const [claims, setClaims] = useState({});
+  const changeClaim = (line, delta) =>
+    setClaims((prev) => {
+      const qty = Math.max(0, Math.min(line.quantity ?? 1, (prev[line.id] ?? 0) + delta));
+      const next = { ...prev };
+      if (qty > 0) next[line.id] = qty;
+      else delete next[line.id];
+      return next;
+    });
   const [description, setDescription] = useState('');
   const [dispute, setDispute] = useState(null);
   const [loading, setLoading] = useState(false);
+  // Photos du problème : envoyées dès qu'elles sont choisies, pour que l'envoi
+  // de la réclamation ne dépende pas d'un gros transfert au dernier moment.
+  // { key, previewUri, url (null tant que l'envoi est en cours) }
+  const [photos, setPhotos] = useState([]);
+  const photosUploading = photos.some((p) => !p.url);
+
+  const addPhoto = async (source) => {
+    if (photos.length >= MAX_DISPUTE_PHOTOS) return;
+    let picked;
+    try {
+      picked = await pickDisputePhoto(source);
+    } catch (e) {
+      Alert.alert(l.title, e?.message ?? tr('Photo indisponible.'));
+      return;
+    }
+    if (!picked) return;
+    const key = `${Date.now()}-${Math.random()}`;
+    setPhotos((prev) => [...prev, { key, previewUri: picked.previewUri, url: null }]);
+    try {
+      const { url } = await uploadImage(picked.dataUrl, 'dispute');
+      setPhotos((prev) => prev.map((p) => (p.key === key ? { ...p, url } : p)));
+    } catch (e) {
+      setPhotos((prev) => prev.filter((p) => p.key !== key));
+      Alert.alert(l.title, e?.message ?? tr('La photo n’a pas pu être envoyée. Réessayez.'));
+    }
+  };
+  const removePhoto = (key) => setPhotos((prev) => prev.filter((p) => p.key !== key));
 
   // Sans commande fournie, l'écran affichait « aucune commande » et n'offrait
   // aucune issue : on va chercher les dernières commandes pour que le client
@@ -67,7 +112,11 @@ export default function LitigeScreen({ navigation, route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetOrder]);
 
-  const canSubmit = !!order?.id && !!category && description.trim().length >= 10 && !loading;
+  const orderLines = (order?.items ?? []).filter((i) => i?.id && i.name);
+  const claimedCount = Object.keys(claims).length;
+  const dishesOk = target !== 'RESTAURANT' || orderLines.length === 0 || claimedCount > 0;
+  const estimate = estimateClaim(orderLines, claims);
+  const canSubmit = !!order?.id && !!target && dishesOk && !!request && description.trim().length >= 10 && !loading && !photosUploading;
 
   const submitting = useRef(false);
   const handleSubmit = async () => {
@@ -78,17 +127,19 @@ export default function LitigeScreen({ navigation, route }) {
       Alert.alert(l.title, l.noOrder);
       return;
     }
-    const chosen = DISPUTE_CATEGORIES.find((c) => c.value === category);
+    const payload = buildDisputePayload({
+      target,
+      request,
+      items: orderLines
+        .filter((line) => claims[line.id] > 0)
+        .map((line) => ({ orderItemId: line.id, name: line.name, quantity: claims[line.id] })),
+      description,
+      photoUrls: photos.map((p) => p.url).filter(Boolean),
+    });
     submitting.current = true;
     setLoading(true);
     try {
-      const created = await createDispute(order.id, {
-        category: chosen.value,
-        // Le backend impose un sujet : on prend le libellé de la catégorie,
-        // c'est exactement ce qui s'affiche en tête de fiche côté support.
-        subject: chosen.label,
-        description: description.trim(),
-      });
+      const created = await createDispute(order.id, payload);
       setDispute(created);
     } catch (e) {
       Alert.alert(l.title, e?.message ?? l.submitError);
@@ -131,14 +182,8 @@ export default function LitigeScreen({ navigation, route }) {
   }
 
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
-          <Text style={S.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>{l.title}</Text>
-        <View style={{ width: 32 }} />
-      </View>
+    <View style={S.container}>
+      <TopBar title={l.title} showBack onBackPress={() => navigation.goBack()} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 140, gap: 16 }}>
 
@@ -198,34 +243,116 @@ export default function LitigeScreen({ navigation, route }) {
           </View>
         )}
 
-        {/* Nature du problème (enum DisputeCategory côté backend) */}
+        {/* 1. Un plat (le restaurant répond) ou la livraison (Malaw répond). */}
         <View style={S.sectionBlock}>
-          <Text style={S.sectionTitle}>{l.categoryTitle}</Text>
-          <View style={S.categoryList}>
-            {DISPUTE_CATEGORIES.map((c) => (
-              <TouchableOpacity
-                key={c.value}
-                style={[S.categoryItem, category === c.value && S.categoryItemSelected]}
-                onPress={() => setCategory(c.value)}
-                activeOpacity={0.8}
-              >
-                {c.icon.length > 2
-                  ? <Ionicons name={c.icon} size={18} color={C.charcoal} />
-                  : <Text style={S.categoryIcon}>{c.icon}</Text>}
-                <Text style={[S.categoryLabel, category === c.value && S.categoryLabelSelected]}>
-                  {c.label}
-                </Text>
-                <View style={[S.radio, category === c.value && S.radioSelected]}>
-                  {category === c.value && <View style={S.radioInner} />}
-                </View>
-              </TouchableOpacity>
-            ))}
+          <Text style={S.sectionTitle}>{tr('1. Le problème concerne')}</Text>
+          <View style={S.choiceRow}>
+            {DISPUTE_TARGETS.map((x) => {
+              const on = target === x.value;
+              return (
+                <TouchableOpacity
+                  key={x.value}
+                  style={[S.choiceTile, on && S.choiceTileOn]}
+                  onPress={() => setTarget(x.value)}
+                  activeOpacity={0.8}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                >
+                  <Ionicons name={x.icon} size={26} color={on ? '#FFFFFF' : C.darkGreen} />
+                  <Text style={[S.choiceTitle, on && S.choiceTitleOn]}>{x.label}</Text>
+                  <Text style={[S.choiceHint, on && S.choiceHintOn]}>{x.hint}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
-        {/* Description */}
-        <View style={S.sectionBlock}>
-          <Text style={S.sectionTitle}>{l.descTitle}</Text>
+        {/* Plats concernés */}
+        {target === 'RESTAURANT' && orderLines.length > 0 && (
+          <View style={S.sectionBlock}>
+            <Text style={S.sectionTitle}>{tr('Quels articles, combien ?')}</Text>
+            <View style={{ gap: 8 }}>
+              {orderLines.map((line) => {
+                const qty = claims[line.id] ?? 0;
+                const max = line.quantity ?? 1;
+                return (
+                  <View key={line.id} style={[S.claimRow, qty > 0 && S.claimRowOn]}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={S.categoryLabel} numberOfLines={2}>{line.name}</Text>
+                      <Text style={S.orderCardMeta}>
+                        {tr('{n} commandé(s) · {price} F l’unité', {
+                          n: max,
+                          price: (line.unitPrice ?? 0).toLocaleString('fr-FR'),
+                        })}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={[S.claimBtn, qty === 0 && S.claimBtnOff]}
+                      onPress={() => changeClaim(line, -1)}
+                      disabled={qty === 0}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('Retirer un {name}', { name: line.name })}
+                    >
+                      <Ionicons name="remove" size={16} color={C.darkGreen} />
+                    </TouchableOpacity>
+                    <Text style={S.claimQty} accessibilityLabel={tr('{n} concerné(s)', { n: qty })}>{qty}</Text>
+                    <TouchableOpacity
+                      style={[S.claimBtn, qty >= max && S.claimBtnOff]}
+                      onPress={() => changeClaim(line, 1)}
+                      disabled={qty >= max}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('Ajouter un {name}', { name: line.name })}
+                    >
+                      <Ionicons name="add" size={16} color={C.darkGreen} />
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+            {request === 'REFUND' && estimate > 0 ? (
+              <Text style={S.claimEstimate}>
+                {tr('Montant estimé : {amount} F. Malaw confirme le montant final après examen.', {
+                  amount: estimate.toLocaleString('fr-FR'),
+                })}
+              </Text>
+            ) : null}
+          </View>
+        )}
+
+        {/* 2. Remboursement ou autre demande */}
+        {!!target && (
+          <View style={S.sectionBlock}>
+            <Text style={S.sectionTitle}>{tr('2. Votre demande')}</Text>
+            <View style={S.categoryList}>
+              {DISPUTE_REQUESTS.map((r) => {
+                const on = request === r.value;
+                return (
+                  <TouchableOpacity
+                    key={r.value}
+                    style={[S.categoryItem, on && S.categoryItemSelected]}
+                    onPress={() => setRequest(r.value)}
+                    activeOpacity={0.8}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Ionicons name={r.icon} size={20} color={C.darkGreen} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={[S.categoryLabel, on && S.categoryLabelSelected]}>{r.label}</Text>
+                      <Text style={S.orderCardMeta}>{r.hint}</Text>
+                    </View>
+                    <View style={[S.radio, on && S.radioSelected]}>
+                      {on && <View style={S.radioInner} />}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* 3. Explication */}
+        {!!request && <View style={S.sectionBlock}>
+          <Text style={S.sectionTitle}>{tr('3. Expliquez-nous')}</Text>
           <TextInput
             style={S.descInput}
             placeholder={l.placeholder}
@@ -238,7 +365,48 @@ export default function LitigeScreen({ navigation, route }) {
             textAlignVertical="top"
           />
           <Text style={S.charCount}>{description.length}{l.charCount}</Text>
-        </View>
+        </View>}
+
+        {/* 4. Photos du problème — facultatives, mais elles accélèrent le traitement */}
+        {!!request && <View style={S.sectionBlock}>
+          <Text style={S.sectionTitle}>{tr('4. Photos du problème (facultatif)')}</Text>
+          <Text style={S.orderCardMeta}>
+            {tr('Jusqu’à {n} photos : plat erroné, article manquant, sac abîmé…', { n: MAX_DISPUTE_PHOTOS })}
+          </Text>
+          {photos.length > 0 && (
+            <View style={S.photoRow}>
+              {photos.map((p) => (
+                <View key={p.key} style={S.photoThumb}>
+                  <Image source={{ uri: p.previewUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                  {!p.url ? (
+                    <View style={S.photoBusy}><ActivityIndicator color="#FFFFFF" /></View>
+                  ) : (
+                    <TouchableOpacity
+                      style={S.photoRemove}
+                      onPress={() => removePhoto(p.key)}
+                      accessibilityLabel={tr('Retirer cette photo')}
+                      hitSlop={8}
+                    >
+                      <Ionicons name="close" size={14} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+          {photos.length < MAX_DISPUTE_PHOTOS && (
+            <View style={S.photoActions}>
+              <TouchableOpacity style={S.photoBtn} onPress={() => addPhoto('camera')} accessibilityRole="button">
+                <Ionicons name="camera-outline" size={18} color={C.darkGreen} />
+                <Text style={S.photoBtnText}>{tr('Prendre une photo')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={S.photoBtn} onPress={() => addPhoto('library')} accessibilityRole="button">
+                <Ionicons name="images-outline" size={18} color={C.darkGreen} />
+                <Text style={S.photoBtnText}>{tr('Galerie')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>}
 
         {/* What to expect */}
         <View style={S.processCard}>
@@ -316,6 +484,26 @@ const styles = (C) => StyleSheet.create({
   retryBtn: { alignSelf: 'center', paddingHorizontal: 24, paddingVertical: 12, backgroundColor: C.darkGreen, borderRadius: 100 },
   retryBtnText: { color: C.white, fontSize: 14, fontFamily: Fonts.manrope.bold },
   sectionBlock: { gap: 10 },
+  choiceRow: { flexDirection: 'row', gap: 10 },
+  choiceTile: { flex: 1, backgroundColor: C.white, borderRadius: 16, padding: 14, gap: 6, borderWidth: 1.5, borderColor: C.lightGray },
+  choiceTileOn: { backgroundColor: '#1A3D2B', borderColor: '#1A3D2B' },
+  choiceTitle: { fontSize: 15, fontFamily: Fonts.manrope.bold, color: C.darkGreen },
+  choiceTitleOn: { color: '#FFFFFF' },
+  choiceHint: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.darkGray, lineHeight: 16 },
+  choiceHintOn: { color: 'rgba(255,255,255,0.75)' },
+  photoRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  photoThumb: { width: 88, height: 88, borderRadius: 12, overflow: 'hidden', backgroundColor: C.lightGray },
+  photoBusy: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', alignItems: 'center' },
+  photoRemove: { position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center' },
+  photoActions: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  photoBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: C.white },
+  photoBtnText: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.darkGreen },
+  claimRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.white, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1.5, borderColor: 'transparent' },
+  claimRowOn: { borderColor: C.darkGreen },
+  claimBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border },
+  claimBtnOff: { opacity: 0.35 },
+  claimQty: { minWidth: 20, textAlign: 'center', fontFamily: Fonts.manrope.bold, color: C.charcoal },
+  claimEstimate: { marginTop: 10, fontSize: 13, fontFamily: Fonts.manrope.semiBold, color: C.darkGreen },
   sectionTitle: { fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
   descInput: { backgroundColor: C.white, borderRadius: 16, padding: 16, minHeight: 160, fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.charcoal, borderWidth: 1.5, borderColor: C.mediumGray },
   charCount: { fontSize: 11, fontFamily: Fonts.manrope.regular, color: C.placeholder, alignSelf: 'flex-end' },

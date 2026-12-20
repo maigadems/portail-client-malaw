@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Dimensions, Share, Image,
-  ActivityIndicator,
+  ActivityIndicator, Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,23 +13,21 @@ import { Alert } from '../components/AppAlert';
 import {
   getRestaurant,
   getRestaurantHours,
+  getTopDishes,
   describeOpening,
   weeklyHours,
   toRestaurantCard,
   toMenuItemCard,
+  incontournables,
 } from '../api/restaurants';
 import { isFavorite, toggleFavorite, hasSession } from '../api/favorites';
 import { restaurantShareLink, goBackOrHome } from '../utils/shareLink';
 import { useTr } from '../context/LanguageContext';
 import DataUnavailable from '../components/DataUnavailable';
+import CategoryTiles from '../components/CategoryTiles';
 
 const { width } = Dimensions.get('window');
 const HEADER_HEIGHT = 280;
-
-// Ordre d'affichage souhaité. Seules les catégories réellement présentes au
-// menu sont montrées (voir `tags`), et toute autre valeur trouvée en base est
-// ajoutée à la suite.
-const TAGS = ['Tout', 'Plats', 'Fast-food', 'Grillades', 'Entrées', 'Desserts', 'Boissons'];
 
 // Boutons de quantité de 32 px : la zone de tap est élargie à 48 px, la
 // taille recommandée pour un pouce sur un petit écran.
@@ -53,14 +51,20 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   // Photo illisible (format non décodé, fichier absent) : visuel neutre.
   const [heroFailed, setHeroFailed] = useState(false);
   const [menuItems, setMenuItems] = useState([]);
+  // Classement réel des ventes (commandes livrées, 30 jours). Distinct des
+  // « Incontournables », choisis par le restaurateur.
+  const [topDishes, setTopDishes] = useState([]);
   const [menuLoading, setMenuLoading] = useState(true);
   const [menuError, setMenuError] = useState(null);
-  const [activeTag, setActiveTag] = useState('Tout');
+  // Catégorie choisie dans les tuiles (null = tous les plats).
+  const [activePostiche, setActivePostiche] = useState(null);
   const { restaurant: cartResto, items: cartItems, addItem, updateQty, removeItem } = useCart();
   // Favori : état réel chargé au montage, basculé de façon optimiste.
   const [liked, setLiked] = useState(false);
   const [likePending, setLikePending] = useState(false);
   const [hours, setHours] = useState(null);
+  // Fenêtre des horaires d'ouverture (bouton sous les infos du restaurant).
+  const [hoursOpen, setHoursOpen] = useState(false);
   // État d'ouverture réel : horaires de l'établissement s'ils existent, sinon
   // son drapeau isOpen. Null tant que la requête n'a pas répondu.
   const opening = describeOpening(hours) ?? (
@@ -72,6 +76,13 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   // Sans cette synchronisation, l'écran du plat autoriserait l'ajout alors
   // que la fiche affiche « Fermé ».
   const restaurantForDish = { ...info, isOpen: opening ? opening.open : info.isOpen !== false };
+
+  /** Ouvre l'emplacement du restaurant dans l'application de cartes. */
+  const openInMaps = () => {
+    if (info.latitude == null || info.longitude == null) return;
+    const url = `https://www.google.com/maps/search/?api=1&query=${info.latitude},${info.longitude}`;
+    Linking.openURL(url).catch(() => {});
+  };
 
   // Quantités du panier partagé, limitées à CE restaurant
   const qtyOf = (id) => (cartResto?.id === info.id ? cartItems.find((i) => i.id === id)?.qty ?? 0 : 0);
@@ -106,6 +117,11 @@ export default function DetailRestaurantScreen({ navigation, route }) {
     getRestaurantHours(resto.id)
       .then((h) => { if (active) setHours(h); })
       .catch(() => {}); // sans horaires, le bandeau retombe sur isOpen
+
+    // Section facultative : sans classement, elle ne s'affiche pas.
+    getTopDishes(resto.id)
+      .then((list) => { if (active) setTopDishes(list); })
+      .catch(() => { if (active) setTopDishes([]); });
 
     return () => { active = false; };
   }, [resto?.id, reloadKey]);
@@ -160,18 +176,20 @@ export default function DetailRestaurantScreen({ navigation, route }) {
   const onScrollListener = (e) => setStickyVisible(e.nativeEvent.contentOffset.y > HEADER_HEIGHT - 60);
   const heroScale = scrollY.interpolate({ inputRange: [-50, 0], outputRange: [1.1, 1], extrapolate: 'clamp' });
 
-  // Onglets déduits du menu réel plutôt que d'une liste figée : le
-  // restaurateur choisit parmi Plats / Fast-food / Boissons / Desserts, et
-  // d'anciens plats portent encore Grillades ou Entrées. Une liste en dur
-  // rendrait invisible toute catégorie qu'elle n'anticipe pas.
-  const tags = useMemo(() => {
-    const used = menuItems.map(i => i.cat).filter(Boolean);
-    const ordered = TAGS.filter(t => t !== 'Tout' && used.includes(t));
-    const extra = [...new Set(used)].filter(c => !TAGS.includes(c)).sort();
-    return ['Tout', ...ordered, ...extra];
-  }, [menuItems]);
+  // Catégories proposées : seulement celles que portent les plats de CE
+  // restaurant (un plat peut en avoir plusieurs), déduites du menu réel.
+  const availableCategories = useMemo(
+    () => [...new Set(menuItems.flatMap((i) => i.postiches ?? []))],
+    [menuItems],
+  );
 
-  const filtered = activeTag === 'Tout' ? menuItems : menuItems.filter(i => i.cat === activeTag);
+  // Incontournables : thieb, burgers, sandwichs et fast-food toujours présents
+  // (avec les plats marqués populaires), jamais deux de même catégorie à la suite.
+  const highlights = useMemo(() => incontournables(menuItems), [menuItems]);
+
+  const filtered = activePostiche
+    ? menuItems.filter((i) => i.postiches?.includes(activePostiche))
+    : menuItems;
   const inThisResto = cartResto?.id === info.id;
   const totalCartItems = inThisResto ? cartItems.reduce((a, i) => a + i.qty, 0) : 0;
   const totalCartPrice = inThisResto ? cartItems.reduce((a, i) => a + i.price * i.qty, 0) : 0;
@@ -258,7 +276,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           accessibilityRole="button"
           accessibilityLabel={liked ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
         >
-          <Ionicons name={liked ? 'heart' : 'heart-outline'} size={20} color={liked ? '#EF4444' : C.white} />
+          <Ionicons name={liked ? 'heart' : 'heart-outline'} size={20} color={liked ? C.favorite : C.white} />
         </TouchableOpacity>
       </Animated.View>
 
@@ -300,7 +318,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
                 accessibilityRole="button"
                 accessibilityLabel={liked ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
               >
-                <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? '#EF4444' : C.charcoal} />
+                <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? C.favorite : C.charcoal} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={S.heroActionBtn}
@@ -313,9 +331,25 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           </View>
           {/* Status badge — horaires réels du restaurant */}
           {opening && (
-            <View style={[S.openBadge, !opening.open && S.closedBadge]}>
-              <View style={[S.openDot, !opening.open && S.closedDot]} />
-              <Text style={S.openText}>{opening.text}</Text>
+            <View style={S.openRow}>
+              {/* Icône seule, juste devant le point vert : déplie les horaires
+                  dans la carte de détail. Absente sans horaires déclarés. */}
+              {hours?.items?.length > 0 ? (
+                <TouchableOpacity
+                  style={[S.hoursIconBtn, hoursOpen && S.hoursIconBtnActive]}
+                  onPress={() => setHoursOpen((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: hoursOpen }}
+                  accessibilityLabel={tr('Horaires d\'ouverture')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name={hoursOpen ? 'chevron-up' : 'calendar-outline'} size={22} color={C.darkGreen} />
+                </TouchableOpacity>
+              ) : null}
+              <View style={[S.openBadge, S.openBadgeInline, !opening.open && S.closedBadge]}>
+                <View style={[S.openDot, !opening.open && S.closedDot]} />
+                <Text style={S.openText}>{opening.text}</Text>
+              </View>
             </View>
           )}
         </Animated.View>
@@ -325,34 +359,87 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           <View style={S.infoHeader}>
             <View style={S.infoMain}>
               <Text style={S.restaurantName}>{info.name}</Text>
-              <Text style={S.restaurantCuisine}>{info.cuisine}</Text>
+              {/* Adresse du restaurant, à la place de la cuisine : icône de
+                  localisation puis adresse, comme sur les cartes de l'accueil.
+                  Un tap l'ouvre dans l'application de cartes. */}
+              {info.address ? (
+                <TouchableOpacity
+                  style={S.locationLine}
+                  onPress={openInMaps}
+                  disabled={info.latitude == null || info.longitude == null}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('Voir sur la carte')}
+                >
+                  <Ionicons name="location-outline" size={14} color={C.placeholder} />
+                  <Text style={S.restaurantLocation} numberOfLines={2}>{info.address}</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
+            {/* Appeler le restaurant : à droite de son nom, lance l'appel vers
+                son numéro. Absent si le restaurant n'en a pas. */}
+            {info.raw?.phone ? (
+              <TouchableOpacity
+                style={S.callBtn}
+                onPress={() => Linking.openURL(`tel:${info.raw.phone}`).catch(() => {})}
+                accessibilityRole="button"
+                accessibilityLabel={tr('Appeler le restaurant')}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons name="call" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           {/* Stats row */}
           <View style={S.statsRow}>
             {[
               { icon: 'time-outline', label: info.time, sub: tr('Préparation') },
+              // Note moyenne des clients, entre la préparation et la livraison.
+              // Absente tant que le restaurant n'a pas de moyenne à afficher
+              // (aucun avis, ou 3 étoiles et moins).
+              ...(info.rating
+                ? [{ icon: 'star', label: String(info.rating), sub: tr('Note'), color: C.activeGold }]
+                : []),
               { icon: 'bicycle-outline', label: info.deliveryFee > 0 ? `${info.deliveryFee.toLocaleString()} FCFA` : tr('Gratuite'), sub: tr('Frais de livraison') },
             ].map((s, i) => (
               <View key={i} style={S.statItem}>
-                <Ionicons name={s.icon} size={18} color={C.darkGreen} />
+                <Ionicons name={s.icon} size={18} color={s.color ?? C.darkGreen} />
                 <Text style={S.statValue}>{s.label}</Text>
                 <Text style={S.statSub}>{s.sub}</Text>
               </View>
             ))}
           </View>
 
-          {/* Description — masquée si le restaurateur n'en a pas saisi.
-              Elle reprenait auparavant celle d'un autre établissement, ce qui
-              décrivait au client un menu qui n'était pas celui qu'il regardait. */}
-          {info.description ? <Text style={S.description}>{info.description}</Text> : null}
+          {/* Offres en cours : promotion du restaurant sur la commande et
+              livraison offerte par Malaw (dès un minimum, quota mensuel). */}
+          {info.raw?.orderPromotion ? (
+            <View style={S.offer}>
+              <Ionicons name="pricetag" size={16} color={C.darkGreen} />
+              <Text style={S.offerText}>
+                {tr('{amount} offerts dès {min} de commande', {
+                  amount: `${info.raw.orderPromotion.amountXof.toLocaleString('fr-FR')} F`,
+                  min: `${info.raw.orderPromotion.minOrderXof.toLocaleString('fr-FR')} F`,
+                })}
+              </Text>
+            </View>
+          ) : null}
+          {info.raw?.freeDelivery ? (
+            <View style={S.offer}>
+              <Ionicons name="bicycle" size={16} color={C.darkGreen} />
+              <Text style={S.offerText}>
+                {info.raw.freeDelivery.minOrderXof > 0
+                  ? tr('Livraison offerte dès {min} de commande', {
+                      min: `${info.raw.freeDelivery.minOrderXof.toLocaleString('fr-FR')} F`,
+                    })
+                  : tr('Livraison offerte')}
+              </Text>
+            </View>
+          ) : null}
 
-          {/* Horaires d'ouverture — grille déclarée par le restaurateur
-              depuis sa plateforme. Masquée s'il n'en a pas encore saisi. */}
-          {hours?.items?.length > 0 && (
-            <View style={S.hoursCard}>
-              <Text style={S.hoursTitle}>{tr('Horaires d\'ouverture')}</Text>
+          {/* Horaires dépliés : la carte s'étend vers le bas, les sept jours à la suite. */}
+          {hoursOpen && hours?.items?.length > 0 ? (
+            <View style={S.hoursExpand}>
               {weeklyHours(hours).map((d) => {
                 const isToday = d.dayOfWeek === new Date().getUTCDay();
                 return (
@@ -365,21 +452,21 @@ export default function DetailRestaurantScreen({ navigation, route }) {
                 );
               })}
             </View>
-          )}
+          ) : null}
 
           {/* Les badges « Halal », « Emballage éco », « Livraison express »
               s'affichaient sur tous les restaurants sans aucune donnée
               derrière : retirés. */}
         </View>
 
-        {/* Category filter */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={S.tagsScroll} contentContainerStyle={S.tagsScrollContent}>
-          {tags.map(tag => (
-            <TouchableOpacity key={tag} style={[S.catTab, activeTag === tag && S.catTabActive]} onPress={() => setActiveTag(tag)}>
-              <Text style={[S.catTabText, activeTag === tag && S.catTabTextActive]}>{tag}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {/* Filtre par catégorie : les mêmes tuiles photo que l'accueil, limitées
+            aux catégories des plats de ce restaurant. */}
+        <CategoryTiles
+          active={activePostiche}
+          onSelect={setActivePostiche}
+          only={availableCategories}
+          style={S.categoryTiles}
+        />
 
         {/* Menu : chargement, erreur avec réessai, menu vide. Ces trois états
             étaient calculés mais jamais affichés : en réseau faible, la fiche
@@ -408,15 +495,42 @@ export default function DetailRestaurantScreen({ navigation, route }) {
           </View>
         ) : null}
 
+        {/* Ventes réelles : les plats les plus commandés ces 30 derniers jours */}
+        {!activePostiche && topDishes.length > 0 && (
+          <View style={S.section}>
+            <View style={S.sectionTitleRow}>
+              <Ionicons name="flame-outline" size={17} color={C.darkGreen} />
+              <Text style={S.sectionTitle}>{tr('Les plus commandés')}</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+              {topDishes.map((item, index) => (
+                <TouchableOpacity key={item.id} style={S.popularCard} onPress={() => navigation.navigate('DetailPlat', { item, restaurant: restaurantForDish })}>
+                  <View style={S.popularImageBg}>
+                    {item.image
+                      ? <Image source={item.image} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                      : <Ionicons name="restaurant-outline" size={32} color={C.placeholder} />}
+                    <View style={S.rankBadge}><Text style={S.rankBadgeText}>{index + 1}</Text></View>
+                  </View>
+                  <View style={S.popularInfo}>
+                    <Text style={S.popularName}>{item.name}</Text>
+                    <Text style={S.popularPrice}>{item.price.toLocaleString()} FCFA</Text>
+                    <Text style={S.orderedCount}>{tr('{n} commandés', { n: item.orderedQuantity })}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
         {/* Popular items highlight — seulement s'il y a des plats mis en avant */}
-        {activeTag === 'Tout' && menuItems.some((i) => i.popular) && (
+        {!activePostiche && highlights.length > 0 && (
           <View style={S.section}>
             <View style={S.sectionTitleRow}>
               <Ionicons name="star-outline" size={17} color={C.darkGreen} />
               <Text style={S.sectionTitle}>{tr('Incontournables')}</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
-              {menuItems.filter(i => i.popular).map(item => (
+              {highlights.map(item => (
                 <TouchableOpacity key={item.id} style={S.popularCard} onPress={() => navigation.navigate('DetailPlat', { item, restaurant: restaurantForDish })}>
                   <View style={S.popularImageBg}>
                     {item.image
@@ -436,7 +550,7 @@ export default function DetailRestaurantScreen({ navigation, route }) {
         {/* Menu list */}
         {menuItems.length > 0 && (
         <View style={S.section}>
-          <Text style={S.sectionTitle}>{activeTag === 'Tout' ? tr('Tous les plats') : activeTag}</Text>
+          <Text style={S.sectionTitle}>{activePostiche ?? tr('Tous les plats')}</Text>
           {filtered.map(item => (
             <TouchableOpacity key={item.id} style={S.menuItem} onPress={() => navigation.navigate('DetailPlat', { item, restaurant: restaurantForDish })}>
               <View style={S.menuItemImageBg}>
@@ -494,9 +608,10 @@ export default function DetailRestaurantScreen({ navigation, route }) {
 
       {/* Sticky cart button */}
       {totalCartItems > 0 && (
-        <View style={[S.cartBar, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[S.cartBar, { paddingBottom: insets.bottom + 12 }]} pointerEvents="box-none">
           <TouchableOpacity style={S.cartBtn} onPress={() => navigation.navigate('Panier')}>
             <View style={S.cartBadge}><Text style={S.cartBadgeText}>{totalCartItems}</Text></View>
+            <Ionicons name="cart-outline" size={17} color="#FFFFFF" />
             <Text style={S.cartBtnText}>{tr('Voir le panier')}</Text>
             <Text style={S.cartBtnPrice}>{totalCartPrice.toLocaleString()} FCFA</Text>
           </TouchableOpacity>
@@ -538,25 +653,35 @@ const styles = (C) => StyleSheet.create({
   closedBadge: { backgroundColor: 'rgba(120,20,20,0.85)' },
   closedDot: { backgroundColor: '#F87171' },
   openText: { color: C.white, fontSize: 12, fontFamily: Fonts.manrope.semiBold },
-  hoursCard: { backgroundColor: C.white, borderRadius: 16, padding: 16, gap: 8, marginTop: 12 },
-  hoursTitle: { fontSize: 14, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, marginBottom: 2 },
-  hoursRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  hoursRowToday: { backgroundColor: C.offWhite, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, marginHorizontal: -8 },
-  hoursDay: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.darkGray },
-  hoursDayToday: { fontFamily: Fonts.manrope.bold, color: C.darkGreen },
-  hoursValue: { fontSize: 13, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
-  hoursClosed: { color: C.placeholder, fontFamily: Fonts.manrope.regular },
   infoCard: {
     backgroundColor: C.white, marginHorizontal: 16, marginTop: -20,
     borderRadius: 24, padding: 20, gap: 16,
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08, shadowRadius: 16, elevation: 6,
   },
-  infoHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  categoryTiles: { marginTop: 16 },
+  // Rangée posée sur la photo : icône des horaires puis état d'ouverture.
+  openRow: { position: 'absolute', bottom: 16, left: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  openBadgeInline: { position: 'relative', bottom: 0, left: 0 },
+  hoursIconBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 4 },
+  hoursIconBtnActive: { backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: C.darkGreen },
+  hoursExpand: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.mediumGray },
+  hoursRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8 },
+  hoursRowToday: { backgroundColor: C.offWhite, borderRadius: 10, paddingHorizontal: 10, marginHorizontal: -10 },
+  hoursDay: { fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.darkGray },
+  hoursDayToday: { fontFamily: Fonts.manrope.bold, color: C.darkGreen },
+  hoursValue: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
+  hoursClosed: { color: C.placeholder, fontFamily: Fonts.manrope.regular },
+  infoHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  callBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.darkGreen, justifyContent: 'center', alignItems: 'center' },
   infoMain: { flex: 1, gap: 4 },
   restaurantName: { fontSize: 22, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
+  locationLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  restaurantLocation: { flex: 1, fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.placeholder },
   restaurantCuisine: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.placeholder },
   statsRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  offer: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.offWhite, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  offerText: { flex: 1, fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.darkGreen },
   statItem: { alignItems: 'center', gap: 2 },
   statValue: { fontSize: 12, fontFamily: Fonts.manrope.bold, color: C.charcoal },
   statSub: { fontSize: 10, fontFamily: Fonts.manrope.regular, color: C.placeholder },
@@ -582,6 +707,9 @@ const styles = (C) => StyleSheet.create({
   popularInfo: { padding: 12, gap: 4 },
   popularName: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.charcoal },
   popularPrice: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.gold },
+  orderedCount: { fontSize: 11, fontFamily: Fonts.manrope.medium, color: C.placeholder },
+  rankBadge: { position: 'absolute', top: 8, left: 8, minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, backgroundColor: C.darkGreen, justifyContent: 'center', alignItems: 'center' },
+  rankBadgeText: { fontSize: 12, fontFamily: Fonts.manrope.bold, color: C.white },
   menuItem: {
     backgroundColor: C.white, borderRadius: 16, flexDirection: 'row',
     overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
@@ -611,21 +739,24 @@ const styles = (C) => StyleSheet.create({
   qtyBtnAdd: { backgroundColor: C.darkGreen, borderColor: C.darkGreen },
   qtyBtnText: { fontSize: 16, fontFamily: Fonts.manrope.bold, color: C.charcoal, lineHeight: 20 },
   qtyValue: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: C.darkGreen, minWidth: 16, textAlign: 'center' },
+  // Bouton flottant : plus de barre blanche pleine largeur, seul le bouton
+  // arrondi flotte au-dessus du contenu, avec son ombre.
   cartBar: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: C.white, paddingHorizontal: 16, paddingTop: 12,
-    shadowColor: '#000', shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1, shadowRadius: 12, elevation: 10,
+    paddingHorizontal: 16,
   },
+  // Bouton discret : une petite pastille centrée à largeur du contenu, plutôt
+  // qu'un bandeau pleine largeur ; ombre légère, textes plus petits.
   cartBtn: {
-    backgroundColor: C.darkGreen, borderRadius: 16, height: 56,
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12,
+    alignSelf: 'center', backgroundColor: C.darkGreen, borderRadius: 22, height: 44,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 8,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18, shadowRadius: 8, elevation: 6,
   },
   cartBadge: {
-    width: 26, height: 26, borderRadius: 13,
+    width: 22, height: 22, borderRadius: 11,
     backgroundColor: C.gold, justifyContent: 'center', alignItems: 'center',
   },
-  cartBadgeText: { color: C.white, fontSize: 13, fontFamily: Fonts.manrope.bold },
-  cartBtnText: { flex: 1, color: C.white, fontSize: 15, fontFamily: Fonts.manrope.bold },
-  cartBtnPrice: { color: C.white, fontSize: 15, fontFamily: Fonts.epilogue.bold },
-});
+  cartBadgeText: { color: C.white, fontSize: 12, fontFamily: Fonts.manrope.bold },
+  cartBtnText: { color: C.white, fontSize: 13, fontFamily: Fonts.manrope.semiBold },
+  cartBtnPrice: { color: C.white, fontSize: 13, fontFamily: Fonts.epilogue.bold },});

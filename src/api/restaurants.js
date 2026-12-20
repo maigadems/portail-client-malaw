@@ -15,6 +15,9 @@ import { tr } from '../i18n/tr';
 
 const ORIGIN = API_URL.replace(/\/api$/, '');
 
+/** Moyenne strictement supérieure à ce seuil pour qu'une note s'affiche. */
+export const MIN_DISPLAYED_RATING = 3;
+
 export function imageSource(imageUrl) {
   if (!imageUrl) return null;
   if (/^https?:/.test(imageUrl)) return { uri: imageUrl };
@@ -37,16 +40,67 @@ export function dishEmoji(item) {
   return EMOJI_BY_CATEGORY[item.category] ?? '🍽️';
 }
 
+// Estimation du délai de livraison affiché sur les cartes.
+// Les livreurs roulent à MOTO : elle se faufile dans la circulation de Dakar
+// et coupe par les petites rues, bien plus vite qu'une voiture. Facteur de
+// détour : même valeur que le serveur (common/delivery-fee.ts) — la route est
+// plus longue que la ligne droite. Vitesse moyenne d'une moto en ville : une
+// hypothèse, pas une mesure.
+const ROAD_DETOUR_FACTOR = 1.35;
+const MOTO_AVERAGE_SPEED_KMH = 30;
+const ETA_SPREAD_MIN = 5;
+// Trajet supposé quand la distance est inconnue.
+const DEFAULT_TRIP_MIN = 10;
+
+/**
+ * Minutes de LIVRAISON estimées : le trajet du livreur du restaurant jusqu'au
+ * client, une fois la commande prise en charge. La préparation n'en fait pas
+ * partie. D'après la distance (le serveur la calcule depuis la position du
+ * client, ou le centre de Dakar à défaut). Arrondi à 5 min : une précision à
+ * la minute serait fausse.
+ */
+export function estimateDeliveryMinutes(distanceKm) {
+  const trip = distanceKm == null
+    ? DEFAULT_TRIP_MIN
+    : ((distanceKm * ROAD_DETOUR_FACTOR) / MOTO_AVERAGE_SPEED_KMH) * 60;
+  return Math.max(5, Math.round(trip / 5) * 5);
+}
+
+/**
+ * Localisation courte d'un restaurant pour sa carte : les deux premiers
+ * segments de l'adresse (« Rue de Kaolack, Point E »), sans la ville qui
+ * termine presque toujours l'adresse. Null si aucune adresse n'est connue.
+ */
+export function shortAddress(address) {
+  const parts = String(address ?? '').split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 0) return null;
+  // « …, Dakar » : la ville n'apprend rien à un client de Dakar.
+  const withoutCity = parts.length > 2 && /^dakar$/i.test(parts[parts.length - 1]) ? parts.slice(0, -1) : parts;
+  return withoutCity.slice(0, 2).join(', ');
+}
+
+/** 10 → « 10–15 min » : une fourchette, pas une promesse. */
+export function formatDeliveryEta(minutes) {
+  return `${minutes}–${minutes + ETA_SPREAD_MIN} min`;
+}
+
 /** Restaurant API → forme attendue par les cartes Accueil / Recherche. */
 export function toRestaurantCard(r) {
+  const etaMin = estimateDeliveryMinutes(r.distanceKm ?? null);
   return {
     id: r.id,
     name: r.name,
     cuisine: r.cuisine ?? '',
-    // Moyenne des avis clients, recalculée par le serveur. 0 = aucun avis :
-    // null pour que l'interface n'affiche pas « ⭐ 0.0 ».
-    rating: Number(r.rating) > 0 ? Number(r.rating).toFixed(1) : null,
+    // Moyenne des avis clients, recalculée par le serveur (0 = aucun avis).
+    // Elle n'est montrée qu'au-dessus de MIN_DISPLAYED_RATING : un restaurant
+    // sans avis, ou moyennement noté, n'affiche aucune note.
+    rating: Number(r.rating) > MIN_DISPLAYED_RATING ? Number(r.rating).toFixed(1) : null,
+    // Temps de PRÉPARATION déclaré par le restaurateur (fiche, panier, récap).
+    prepMin: r.prepTimeMin ?? 20,
     time: `${r.prepTimeMin ?? 20} min`,
+    // Délai de LIVRAISON estimé (trajet seul, après prise en charge) : badge des cartes.
+    etaMin,
+    eta: formatDeliveryEta(etaMin),
     image: imageSource(r.imageUrl),
     deliveryFee: r.deliveryFee ?? 0,
     postiches: r.postiches ?? [],
@@ -95,6 +149,8 @@ export function toMenuItemCard(m) {
   return {
     id: m.id,
     cat: m.category ?? 'Plats',
+    // Catégories du plat (plusieurs possibles) — filtre de la Recherche.
+    postiches: m.postiches ?? [],
     name: m.name,
     desc: m.description ?? '',
     price: m.price,
@@ -105,6 +161,122 @@ export function toMenuItemCard(m) {
     image: imageSource(m.imageUrl),
     popular: !!m.isPopular,
   };
+}
+
+// ---------- Ordre des plats dans la Recherche ----------
+
+// Catégories « de repas » mises en avant en premier : thieb, burgers,
+// sandwichs, fast-food, plats, cuisine sénégalaise.
+const PRIORITY_POSTICHES = ['Thieb', 'Burgers', 'Sandwich'];
+const PRIORITY_CATEGORIES = ['Plats', 'Fast-food'];
+const LIGHT_POSTICHES = ['Desserts', 'Boissons'];
+const LIGHT_CATEGORIES = ['Desserts', 'Boissons'];
+
+/** Boisson ou dessert : jamais mis en avant, même chez un restaurant sénégalais. */
+function isDrinkOrDessert(dish) {
+  if (LIGHT_CATEGORIES.includes(dish.cat)) return true;
+  const tags = dish.postiches ?? [];
+  return tags.length > 0 && tags.every((p) => LIGHT_POSTICHES.includes(p));
+}
+
+/** Plat « de repas » : à montrer avant les autres. */
+export function isPriorityDish(dish) {
+  if (isDrinkOrDessert(dish)) return false;
+  return (
+    (dish.postiches ?? []).some((p) => PRIORITY_POSTICHES.includes(p))
+    || PRIORITY_CATEGORIES.includes(dish.cat)
+    || /s[ée]n[ée]gal/i.test(dish.resto?.cuisine ?? '')
+  );
+}
+
+/** Une carte de chaque groupe à tour de rôle : [a1,a2],[b1] → a1,b1,a2. */
+function interleave(groups) {
+  const out = [];
+  for (let i = 0; groups.some((g) => i < g.length); i += 1) {
+    for (const g of groups) if (i < g.length) out.push(g[i]);
+  }
+  return out;
+}
+
+/** Regroupe en conservant l'ordre d'apparition des clés. */
+function groupBy(items, keyOf) {
+  const map = new Map();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(item);
+  }
+  return [...map.values()];
+}
+
+/**
+ * Mélange des plats d'une liste : un plat de chaque restaurant à tour de rôle
+ * (le plus proche d'abord), et, dans un restaurant, les catégories alternent
+ * — pour ne pas enchaîner dix desserts d'un même établissement.
+ */
+function mixOne(dishes) {
+  const perRestaurant = groupBy(dishes, (d) => d.resto?.id ?? d.restaurant)
+    .map((list) => interleave(groupBy(list, (d) => d.postiches?.[0] ?? d.cat ?? '')));
+  return interleave(perRestaurant);
+}
+
+/**
+ * Ordre des plats de la Recherche : d'abord les plats de repas (thieb,
+ * burgers, sandwichs, fast-food, plats, cuisine sénégalaise), mélangés entre
+ * les restaurants les plus proches en premier ; ensuite tout le reste,
+ * mélangé de la même façon. Déterministe : la liste ne saute pas d'un rendu
+ * à l'autre. `dishes` arrive déjà trié par proximité du restaurant.
+ */
+export function mixDishes(dishes) {
+  return [...mixOne(dishes.filter(isPriorityDish)), ...mixOne(dishes.filter((d) => !isPriorityDish(d)))];
+}
+
+// ---------- « Incontournables » d'un restaurant ----------
+
+/** Catégorie d'un plat pour décider de qui se suit : thieb, burgers, sandwich, fast-food… */
+function incontournableKey(dish) {
+  const tags = dish.postiches ?? [];
+  for (const p of PRIORITY_POSTICHES) if (tags.includes(p)) return p;
+  if (dish.cat === 'Fast-food') return 'Fast-food';
+  return tags[0] ?? dish.cat ?? '';
+}
+
+/** Un thieb, un burger, un sandwich ou un fast-food : toujours « incontournable ». */
+function isMealStaple(dish) {
+  if (isDrinkOrDessert(dish)) return false;
+  return (dish.postiches ?? []).some((p) => PRIORITY_POSTICHES.includes(p)) || dish.cat === 'Fast-food';
+}
+
+/**
+ * Range les éléments pour que deux éléments de même catégorie ne se suivent
+ * pas : on pioche toujours dans la catégorie la plus fournie qui diffère de la
+ * précédente. Quand une catégorie domine tellement que c'est impossible, ses
+ * éléments restants se retrouvent à la fin plutôt que d'être perdus.
+ */
+export function spreadByCategory(items, keyOf) {
+  const buckets = groupBy(items, keyOf).map((list) => ({ key: keyOf(list[0]), list: [...list] }));
+  const out = [];
+  let last = null;
+  while (buckets.some((b) => b.list.length > 0)) {
+    const open = buckets.filter((b) => b.list.length > 0);
+    const candidates = open.filter((b) => b.key !== last);
+    const pool = candidates.length > 0 ? candidates : open;
+    const pick = pool.reduce((best, b) => (b.list.length > best.list.length ? b : best), pool[0]);
+    out.push(pick.list.shift());
+    last = pick.key;
+  }
+  return out;
+}
+
+/**
+ * Plats mis en avant sur la fiche d'un restaurant : les thieb, burgers,
+ * sandwichs et fast-food y figurent TOUJOURS, avec les plats que le
+ * restaurateur a marqués populaires. Jamais deux de la même catégorie à la
+ * suite.
+ */
+export function incontournables(menuItems) {
+  const picked = menuItems.filter((d) => d.popular || isMealStaple(d));
+  return spreadByCategory(picked, incontournableKey);
 }
 
 export async function listRestaurants(params = {}) {
@@ -167,8 +339,22 @@ export async function listNearbyDishes(params = {}) {
     });
 }
 
-export function getRestaurant(id) {
-  return apiPublic(`/restaurants/${encodeURIComponent(id)}`);
+/**
+ * Fiche d'un restaurant. Avec la position du client, le serveur estime les
+ * frais d'après la distance restaurant → client ; sans elle, il annonce le
+ * forfait de base.
+ */
+export async function getRestaurant(id) {
+  let position = null;
+  try {
+    if (await hasLocationPermission()) position = await getCurrentPosition();
+  } catch {
+    position = null;
+  }
+  const qs = position
+    ? `?${new URLSearchParams({ lat: String(position.latitude), lng: String(position.longitude) })}`
+    : '';
+  return apiPublic(`/restaurants/${encodeURIComponent(id)}${qs}`);
 }
 
 /**
@@ -176,6 +362,18 @@ export function getRestaurant(id) {
  * → { items: [{ dayOfWeek, opensAt, closesAt }], isOpen, manualClosed, withinHours }
  * Les heures sont en minutes depuis minuit, heure de Dakar (UTC+0).
  */
+/**
+ * Plats les plus commandés du restaurant (30 derniers jours, commandes
+ * livrées), au format des cartes de plat, avec `orderedQuantity`.
+ */
+export async function getTopDishes(id) {
+  const data = await apiPublic(`/restaurants/${encodeURIComponent(id)}/top-dishes`);
+  return (data?.items ?? []).map((m) => ({
+    ...toMenuItemCard(m),
+    orderedQuantity: m.orderedQuantity ?? 0,
+  }));
+}
+
 export function getRestaurantHours(id) {
   return apiPublic(`/restaurants/${encodeURIComponent(id)}/hours`);
 }

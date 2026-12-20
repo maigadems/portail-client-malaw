@@ -1,5 +1,28 @@
-import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Switch, Image, ActivityIndicator, Linking } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Switch,
+  Image,
+  ActivityIndicator,
+  Linking,
+  Animated,
+  Easing,
+  AccessibilityInfo,
+  LayoutAnimation,
+  Platform,
+  UIManager,
+} from 'react-native';
+
+// Ancienne architecture Android : LayoutAnimation doit être activé
+// explicitement (sans effet sur la nouvelle architecture).
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+import { useCart } from '../context/CartContext';
 import { SUPPORT_PHONE_LABEL, SUPPORT_TEL_URL } from '../constants/support';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -7,20 +30,59 @@ import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang, useTr } from '../context/LanguageContext';
-import TopBar from '../components/TopBar';
+import { NAV_CLEARANCE } from '../components/BottomNavBar';
 import { useUser, formatPhone } from '../hooks/useUser';
 import { logout, updateProfile } from '../api/auth';
-import { listAddresses, addressDisplayLabel } from '../api/addresses';
 import { pickAvatar } from '../utils/pickAvatar';
 import { uploadAvatar } from '../api/uploads';
 import { getSettings, updateSettings } from '../api/settings';
 import { unreadCount, registerPushDevice, unregisterPushDevice } from '../api/notifications';
 import { Alert } from '../components/AppAlert';
-import DataUnavailable from '../components/DataUnavailable';
+import HeroLogo from '../components/HeroLogo';
+
+/**
+ * Ligne d'un groupe : pastille d'icône, titre + sous-titre, puis un élément
+ * à droite (chevron par défaut, ou un interrupteur passé en `right`).
+ * Même grammaire que les cartes des pages commande : carte blanche bordée,
+ * lignes séparées d'un filet.
+ */
+function Row({ S, C, icon, title, subtitle, badge, onPress, right, last }) {
+  const Wrapper = onPress ? TouchableOpacity : View;
+  return (
+    <Wrapper
+      style={[S.row, !last && S.rowDivider]}
+      {...(onPress ? { onPress, activeOpacity: 0.7, accessibilityRole: 'button' } : {})}
+    >
+      <View style={S.rowIcon}>
+        <Ionicons name={icon} size={18} color={C.darkGreen} />
+      </View>
+      <View style={S.rowText}>
+        <Text style={S.rowTitle} numberOfLines={1}>{title}</Text>
+        {!!subtitle && <Text style={S.rowSub} numberOfLines={1}>{subtitle}</Text>}
+      </View>
+      {badge > 0 && (
+        <View style={S.badge}>
+          <Text style={S.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+        </View>
+      )}
+      {right ?? <Ionicons name="chevron-forward" size={18} color={C.placeholder} />}
+    </Wrapper>
+  );
+}
+
+function Group({ S, label, children }) {
+  return (
+    <View style={S.group}>
+      <Text style={S.groupLabel}>{label}</Text>
+      <View style={S.card}>{children}</View>
+    </View>
+  );
+}
 
 export default function ProfilScreen({ navigation }) {
   const C = useColors();
-  const S = styles(C);
+  const S = useMemo(() => styles(C), [C]);
+  const insets = useSafeAreaInsets();
   const { t } = useLang();
   const tr = useTr();
   const p = t.profile;
@@ -31,34 +93,61 @@ export default function ProfilScreen({ navigation }) {
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [savingKey, setSavingKey] = useState(null);
   const [unread, setUnread] = useState(0);
-  const [editing, setEditing] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editEmail, setEditEmail] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [addresses, setAddresses] = useState([]);
-  const [loadingAddresses, setLoadingAddresses] = useState(true);
-  // Échec sans aucune donnée connue : la zone le dit, au lieu d'annoncer
-  // « aucune adresse » ou des interrupteurs éteints.
-  const [addressesFailed, setAddressesFailed] = useState(false);
+  // Échec sans aucune donnée connue : la zone le dit, au lieu d'afficher
+  // un interrupteur éteint.
   const [settingsFailed, setSettingsFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const reloadData = () => {
-    setLoadingAddresses(true);
     setLoadingSettings(true);
     setReloadKey((k) => k + 1);
   };
+  const cartCount = useCart()?.itemCount ?? 0;
 
-  // Rechargées à chaque affichage : au retour de l'éditeur, la liste reflète
-  // immédiatement l'ajout, la modification ou la suppression.
+  // Agrandissement de l'en-tête : la page arrive avec la hauteur de la
+  // barre du haut des autres pages, puis la partie identité se déplie. Rejoué
+  // à chaque arrivée sur le profil (onglet ou retour d'une sous-page). Sans
+  // animation si le téléphone demande de réduire les mouvements.
+  // `grow` ne porte plus que le fondu du contenu (pilote natif) ; la
+  // hauteur, elle, passe de 0 à sa taille naturelle via LayoutAnimation.
+  const [grow] = useState(() => new Animated.Value(0));
+  const [expanded, setExpanded] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      listAddresses()
-        .then((items) => { if (active) { setAddresses(items); setAddressesFailed(false); } })
-        .catch(() => { if (active) setAddressesFailed(true); })
-        .finally(() => { if (active) setLoadingAddresses(false); });
-      return () => { active = false; };
-    }, [reloadKey]),
+      let anim = null;
+      let cancelled = false;
+      grow.setValue(0);
+      setExpanded(false);
+      AccessibilityInfo.isReduceMotionEnabled()
+        .catch(() => false)
+        .then((reduce) => {
+          if (cancelled) return;
+          if (reduce) {
+            setExpanded(true);
+            grow.setValue(1);
+            return;
+          }
+          // Une image d'abord à l'état replié, puis le dépliage animé.
+          requestAnimationFrame(() => {
+            if (cancelled) return;
+            LayoutAnimation.configureNext(
+              LayoutAnimation.create(420, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.scaleY),
+            );
+            setExpanded(true);
+            anim = Animated.timing(grow, {
+              toValue: 1,
+              duration: 380,
+              delay: 80,
+              easing: Easing.out(Easing.cubic),
+              useNativeDriver: true,
+            });
+            anim.start();
+          });
+        });
+      return () => {
+        cancelled = true;
+        anim?.stop();
+      };
+    }, [grow]),
   );
 
   // Préférences + badge, relus à chaque affichage : le badge doit refléter
@@ -141,233 +230,152 @@ export default function ProfilScreen({ navigation }) {
     }
   };
 
-  const startEditing = () => {
-    setEditName(user?.name ?? '');
-    setEditEmail(user?.email ?? '');
-    setEditing(true);
-  };
+  const name = user?.name || p.defaultName;
+  const initial = (name || '?').trim().charAt(0).toUpperCase();
+  const contact = [user?.phone ? formatPhone(user.phone) : null, user?.email].filter(Boolean).join(' · ');
 
-  const handleSaveProfile = async () => {
-    const name = editName.trim();
-    const email = editEmail.trim();
-    if (!name) {
-      Alert.alert(p.profileAlertTitle, p.nameRequired);
-      return;
-    }
-    if (email && !/^\S+@\S+\.\S+$/.test(email)) {
-      Alert.alert(p.profileAlertTitle, p.invalidEmail);
-      return;
-    }
-    setSaving(true);
-    try {
-      await updateProfile({ name, ...(email ? { email } : {}) });
-      await reload();
-      setEditing(false);
-    } catch (e) {
-      Alert.alert(p.profileAlertTitle, e.message);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const pushSwitch = loadingSettings ? (
+    <ActivityIndicator color={C.darkGreen} />
+  ) : settingsFailed && !settings ? (
+    <TouchableOpacity onPress={reloadData} hitSlop={10}>
+      <Text style={S.retryText}>{tr('Réessayer')}</Text>
+    </TouchableOpacity>
+  ) : (
+    <Switch
+      value={!!settings?.pushEnabled}
+      onValueChange={(v) => toggleSetting('pushEnabled', v)}
+      trackColor={{ false: C.border, true: C.darkGreen }}
+      thumbColor="#FFFFFF"
+    />
+  );
 
   return (
     <View style={S.container}>
-      <TopBar showLocation={false} title={p.title} />
-
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-
-        {/* Identity header */}
-        <View style={S.identitySection}>
-          {/* Avatar */}
-          <View style={S.avatarContainer}>
-            <View style={S.avatarBg}>
-              {user?.avatarUrl ? (
-                <Image source={{ uri: user.avatarUrl }} style={S.avatarImg} />
-              ) : (
-                <Ionicons name="person-outline" size={56} color={C.placeholder} />
-              )}
-            </View>
-            <TouchableOpacity style={S.avatarEditBtn} onPress={handleChangeAvatar}>
-              <Ionicons name="pencil" size={13} color={C.white} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: NAV_CLEARANCE }}>
+        {/* ---------- En-tête : même trame que les pages commande ---------- */}
+        <View style={[S.hero, { paddingTop: insets.top }]}>
+          <View style={S.heroDeco} pointerEvents="none" />
+          {/* Rangée identique à la barre du haut des autres pages (logo,
+              titre, cloche, panier) : seule la partie identité se déplie. */}
+          <View style={S.heroTop}>
+            <HeroLogo />
+            <Text style={S.heroLabel} numberOfLines={1}>{p.title}</Text>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Notifications')}
+              style={S.heroIcon}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={unread > 0 ? `${tr('Notifications')} (${unread})` : tr('Notifications')}
+            >
+              <Ionicons name="notifications-outline" size={22} color={C.emerald} />
+              {unread > 0 ? (
+                <View style={S.bellBadge}>
+                  <Text style={S.bellBadgeText}>{unread > 9 ? '9+' : String(unread)}</Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Panier')}
+              style={S.heroIcon}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={cartCount > 0 ? `${t.nav.cart} (${cartCount})` : t.nav.cart}
+            >
+              <Ionicons name="cart-outline" size={22} color={C.emerald} />
+              {cartCount > 0 ? (
+                <View style={S.cartBadge}>
+                  <Text style={S.cartBadgeText}>{cartCount > 99 ? '99+' : String(cartCount)}</Text>
+                </View>
+              ) : null}
             </TouchableOpacity>
           </View>
-
-          <Text style={S.profileName}>{user?.name || p.defaultName}</Text>
-          <Text style={S.profileSubtitle}>{formatPhone(user?.phone)}</Text>
-        </View>
-
-        {/* Personal Info */}
-        <View style={S.section}>
-          <View style={S.sectionHeaderRow}>
-            <Text style={S.sectionTitle}>{p.personalInfo}</Text>
-            {!editing && (
-              <TouchableOpacity onPress={startEditing}>
-                <Text style={S.editLink}>{p.edit}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-          <View style={S.infoCard}>
-            {editing ? (
-              <View style={S.editForm}>
-                <View style={S.editField}>
-                  <Text style={S.infoLabel}>{p.fullName}</Text>
-                  <TextInput
-                    style={S.editInput}
-                    value={editName}
-                    onChangeText={setEditName}
-                    placeholder={p.namePlaceholder}
-                    placeholderTextColor={C.placeholder}
-                    autoComplete="name"
-                    textContentType="name"
-                  />
-                </View>
-                <View style={S.editField}>
-                  <Text style={S.infoLabel}>{p.email}</Text>
-                  <TextInput
-                    style={S.editInput}
-                    value={editEmail}
-                    onChangeText={setEditEmail}
-                    placeholder={p.emailPlaceholder}
-                    placeholderTextColor={C.placeholder}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoComplete="email"
-                    textContentType="emailAddress"
-                  />
-                </View>
-                <View style={S.infoRow}>
-                  <Ionicons name="call-outline" size={18} color={C.darkGray} style={S.infoIcon} />
-                  <View style={S.infoText}>
-                    <Text style={S.infoLabel}>{p.phoneReadonly}</Text>
-                    <Text style={S.infoValue}>{formatPhone(user?.phone)}</Text>
-                  </View>
-                </View>
-                <View style={S.editActions}>
-                  <TouchableOpacity style={S.editCancelBtn} onPress={() => setEditing(false)} disabled={saving}>
-                    <Text style={S.editCancelText}>{p.cancel}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[S.editSaveBtn, saving && { opacity: 0.7 }]} onPress={handleSaveProfile} disabled={saving}>
-                    {saving ? <ActivityIndicator color={C.white} /> : <Text style={S.editSaveText}>{p.save}</Text>}
-                  </TouchableOpacity>
-                </View>
+          {/* Partie identité : part d'une hauteur nulle (la barre des autres
+              pages) et se déplie à l'arrivée sur le profil. */}
+          {/* Replié : hauteur nulle. Déplié : hauteur naturelle, sans aucune
+              mesure — c'est le moteur de mise en page qui anime le passage
+              (LayoutAnimation). Mesurer le bloc pendant qu'il était replié
+              donnait une hauteur fausse sur téléphone, et le coupait. */}
+          <Animated.View style={[expanded ? null : S.collapsed, { opacity: grow }]}>
+          <View style={S.heroBodyWrap}>
+          <View style={S.heroBody}>
+            <TouchableOpacity
+              onPress={handleChangeAvatar}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={tr('Changer la photo de profil')}
+            >
+              <View style={S.avatar}>
+                {user?.avatarUrl ? (
+                  <Image source={{ uri: user.avatarUrl }} style={S.avatarImg} />
+                ) : (
+                  <Text style={S.avatarInitial}>{initial}</Text>
+                )}
               </View>
-            ) : (
-              [
-                { icon: 'person-outline', label: p.fullName, value: user?.name || p.notProvided },
-                { icon: 'call-outline', label: p.phone, value: formatPhone(user?.phone) || p.notProvided },
-                { icon: 'mail-outline', label: p.email, value: user?.email || p.notProvided },
-              ].map((item, i, rows) => (
-                <View key={i}>
-                  <View style={S.infoRow}>
-                    <Ionicons name={item.icon} size={18} color={C.darkGray} style={S.infoIcon} />
-                    <View style={S.infoText}>
-                      <Text style={S.infoLabel}>{item.label}</Text>
-                      <Text style={S.infoValue}>{item.value}</Text>
-                    </View>
-                  </View>
-                  {i < rows.length - 1 && <View style={S.infoDivider} />}
-                </View>
-              ))
-            )}
-          </View>
-        </View>
-
-        {/* Adresses enregistrées — chargées depuis le serveur, chacune
-            modifiable (lieu sur la carte, type Maison/Bureau/École ou nom
-            personnalisé). */}
-        <View style={S.section}>
-          <Text style={S.sectionTitle}>{p.addresses}</Text>
-
-          {loadingAddresses ? (
-            <ActivityIndicator color={C.darkGreen} style={{ marginVertical: 16 }} />
-          ) : addressesFailed && addresses.length === 0 ? (
-            <DataUnavailable onRetry={reloadData} />
-          ) : addresses.length === 0 ? (
-            <Text style={S.addressEmpty}>{p.noAddresses}</Text>
-          ) : (
-            addresses.map((addr) => (
-              <TouchableOpacity
-                key={addr.id}
-                style={S.addressCard}
-                activeOpacity={0.8}
-                onPress={() => navigation.navigate('EditionAdresse', { address: addr })}
-              >
-                <View style={S.addressIcon}>
-                  <Text style={S.addressIconText}>{addr.icon}</Text>
-                </View>
-                <View style={S.addressText}>
-                  <Text style={S.addressType}>{addressDisplayLabel(addr.label)}</Text>
-                  <Text style={S.addressValue} numberOfLines={2}>{addr.line}</Text>
-                </View>
-                <Text style={S.addressChevron}>›</Text>
-              </TouchableOpacity>
-            ))
-          )}
-
-          {/* Nouvelle adresse : on commence par le lieu sur la carte, le type
-              vient ensuite. */}
-          <TouchableOpacity
-            style={S.addAddressBtn}
-            onPress={() => navigation.navigate('ChoixPosition')}
-          >
-            <Text style={S.addAddressBtnIcon}>+</Text>
-            <Text style={S.addAddressBtnText}>{p.addAddress}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Notifications */}
-        <View style={S.section}>
-          <Text style={S.sectionTitle}>{p.notifications}</Text>
-          <View style={S.notifCard}>
-            {loadingSettings ? (
-              <ActivityIndicator color={C.darkGreen} style={{ paddingVertical: 12 }} />
-            ) : settingsFailed && !settings ? (
-              <DataUnavailable onRetry={reloadData} />
-            ) : (
-              <>
-                <View style={S.notifRow}>
-                  <Text style={S.notifLabel}>{p.notifOrders}</Text>
-                  <Switch
-                    value={!!settings?.pushEnabled}
-                    onValueChange={(v) => toggleSetting('pushEnabled', v)}
-                    trackColor={{ false: C.border, true: C.darkGreen }}
-                    thumbColor={C.white}
-                  />
-                </View>
-              </>
-            )}
-          </View>
-        </View>
-
-        {/* Footer links */}
-        {/* « Devenir livreur », « Devenir partenaire » et « Centre d'aide »
-            ont été retirés : ils n'avaient aucune destination, et un chevron
-            qui ne mène nulle part se lit comme une panne. */}
-        <View style={S.footerLinks}>
-          {/* Carrefour du compte : réclamations, favoris et aide n'étaient
-              accessibles que par des chemins détournés (détail d'une
-              commande, icône de l'accueil, bas des Paramètres). */}
-          {[
-            { icon: 'notifications-outline', label: p.myNotifications, badge: unread, onPress: () => navigation.navigate('Notifications') },
-            { icon: 'heart-outline', label: tr('Mes favoris'), onPress: () => navigation.navigate('Favoris') },
-            { icon: 'chatbubble-ellipses-outline', label: tr('Mes réclamations'), onPress: () => navigation.navigate('MesReclamations') },
-            { icon: 'call-outline', label: tr('Aide et support · {phone}', { phone: SUPPORT_PHONE_LABEL }), onPress: () => Linking.openURL(SUPPORT_TEL_URL).catch(() => {}) },
-            { icon: 'settings-outline', label: p.settings, onPress: () => navigation.navigate('Parametres') },
-            { icon: 'log-out-outline', label: p.logout, danger: true, onPress: handleLogout },
-          ].map((link, i) => (
-            <TouchableOpacity key={i} style={S.footerLink} onPress={link.onPress}>
-              <Ionicons name={link.icon} size={18} color={link.danger ? '#DC2626' : C.darkGreen} style={S.footerLinkIcon} />
-              <Text style={[S.footerLinkText, link.danger && { color: '#DC2626' }]}>
-                {link.label}
-              </Text>
-              {link.badge > 0 && (
-                <View style={S.badge}>
-                  <Text style={S.badgeText}>{link.badge > 99 ? '99+' : link.badge}</Text>
-                </View>
-              )}
-              <Text style={S.footerLinkChevron}>›</Text>
+              <View style={S.avatarEdit}>
+                <Ionicons name="camera" size={13} color={C.darkGreen} />
+              </View>
             </TouchableOpacity>
-          ))}
+            <View style={{ flex: 1 }}>
+              <Text style={S.heroName} numberOfLines={1}>{name}</Text>
+              {!!contact && <Text style={S.heroSub} numberOfLines={2}>{contact}</Text>}
+              <TouchableOpacity
+                style={S.editPill}
+                onPress={() => navigation.navigate('InfosPersonnelles')}
+                accessibilityRole="button"
+              >
+                <Ionicons name="create-outline" size={14} color="#FFFFFF" />
+                <Text style={S.editPillText}>{tr('Modifier mes infos')}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          </View>
+          </Animated.View>
+        </View>
+
+        <View style={S.body}>
+          <Group S={S} label={tr('Compte')}>
+            <Row S={S} C={C} icon="person-outline"
+              title={tr('Infos personnelles')} subtitle={tr('Gérer vos informations')}
+              onPress={() => navigation.navigate('InfosPersonnelles')} />
+            <Row S={S} C={C} icon="location-outline"
+              title={p.addresses} subtitle={tr('Vos lieux de livraison')}
+              onPress={() => navigation.navigate('MesAdresses')} />
+            <Row S={S} C={C} icon="lock-closed-outline" last
+              title={tr('Mot de passe')} subtitle={tr('Sécurité du compte')}
+              onPress={() => navigation.navigate('ResetPassword')} />
+          </Group>
+
+          <Group S={S} label={tr('Activités')}>
+            <Row S={S} C={C} icon="heart-outline"
+              title={tr('Mes favoris')} subtitle={tr('Vos restaurants préférés')}
+              onPress={() => navigation.navigate('Favoris')} />
+            <Row S={S} C={C} icon="notifications-outline"
+              title={p.myNotifications} badge={unread}
+              onPress={() => navigation.navigate('Notifications')} />
+            <Row S={S} C={C} icon="chatbubble-ellipses-outline" last
+              title={tr('Mes réclamations')}
+              onPress={() => navigation.navigate('MesReclamations')} />
+          </Group>
+
+          <Group S={S} label={tr('Préférences')}>
+            <Row S={S} C={C} icon="phone-portrait-outline"
+              title={p.notifOrders} right={pushSwitch} />
+            <Row S={S} C={C} icon="settings-outline" last
+              title={p.settings}
+              onPress={() => navigation.navigate('Parametres')} />
+          </Group>
+
+          <Group S={S} label={tr('Aide')}>
+            <Row S={S} C={C} icon="call-outline" last
+              title={tr('Aide et support · {phone}', { phone: SUPPORT_PHONE_LABEL })}
+              onPress={() => Linking.openURL(SUPPORT_TEL_URL).catch(() => {})} />
+          </Group>
+
+          {/* Déconnexion à part, comme les actions secondaires des pages commande. */}
+          <TouchableOpacity style={S.logoutBtn} onPress={handleLogout} accessibilityRole="button">
+            <Ionicons name="log-out-outline" size={18} color="#B42318" />
+            <Text style={S.logoutText}>{p.logout}</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </View>
@@ -375,300 +383,134 @@ export default function ProfilScreen({ navigation }) {
 }
 
 const styles = (C) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: C.cream,
+  container: { flex: 1, backgroundColor: C.cream },
+
+  hero: {
+    backgroundColor: '#1A3D2B',
+    paddingHorizontal: 20,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    overflow: 'hidden',
   },
-  identitySection: {
-    alignItems: 'center',
-    paddingTop: 16,
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  avatarContainer: {
-    position: 'relative',
-    marginTop: 8,
-  },
-  avatarBg: {
-    width: 128,
-    height: 128,
-    borderRadius: 64,
-    backgroundColor: C.lightGray,
-    borderWidth: 4,
-    borderColor: C.white,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  avatarImg: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-  },
-  avatarEditBtn: {
+  heroDeco: {
     position: 'absolute',
-    bottom: 4,
-    right: 4,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: C.gold,
+    right: -50,
+    top: -40,
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    borderWidth: 18,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  // Mêmes mesures que la barre du haut (TopBar) : 68 de haut, logo 40,
+  // icônes 22 espacées de 16 — la transition se fait sans saut.
+  heroTop: { height: 68, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroLabel: { flex: 1, fontSize: 18, fontFamily: Fonts.epilogue.bold, color: '#FFFFFF' },
+  heroIcon: { width: 24, height: 24, justifyContent: 'center', alignItems: 'center', marginLeft: 4 },
+  bellBadge: {
+    position: 'absolute', top: -6, right: -8, minWidth: 16, height: 16, borderRadius: 8,
+    paddingHorizontal: 3, backgroundColor: '#DC2626', justifyContent: 'center', alignItems: 'center',
+  },
+  bellBadgeText: { color: '#FFFFFF', fontSize: 9, fontFamily: Fonts.manrope.bold, lineHeight: 12 },
+  cartBadge: {
+    position: 'absolute', top: -6, right: -9, minWidth: 16, height: 16, borderRadius: 8,
+    paddingHorizontal: 4, backgroundColor: C.lightGold, justifyContent: 'center', alignItems: 'center',
+  },
+  cartBadgeText: { color: '#012D1D', fontSize: 9, fontFamily: Fonts.manrope.bold, lineHeight: 12 },
+  heroBodyWrap: { paddingTop: 6, paddingBottom: 24 },
+  collapsed: { height: 0, overflow: 'hidden' },
+  heroBody: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#C8963E',
+    borderWidth: 3,
+    borderColor: 'rgba(255,255,255,0.9)',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: C.white,
+    overflow: 'hidden',
   },
-  profileName: {
-    fontSize: 24,
-    fontFamily: Fonts.epilogue.bold,
-    color: C.darkGreen,
-    marginTop: 8,
-  },
-  profileSubtitle: {
-    fontSize: 13,
-    fontFamily: Fonts.manrope.regular,
-    color: C.placeholder,
-  },
-  section: {
-    paddingHorizontal: 24,
-    marginTop: 28,
-    gap: 12,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  avatarImg: { width: '100%', height: '100%' },
+  avatarInitial: { fontSize: 30, fontFamily: Fonts.epilogue.bold, color: '#1A3D2B' },
+  avatarEdit: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
     alignItems: 'center',
   },
-  sectionTitle: {
-    fontSize: 20,
-    fontFamily: Fonts.epilogue.bold,
-    color: C.darkGreen,
-  },
-  editLink: {
-    fontSize: 12,
-    fontFamily: Fonts.manrope.bold,
-    color: C.gold,
-  },
-  infoCard: {
-    backgroundColor: C.white,
-    borderRadius: 20,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  infoRow: {
+  heroName: { fontSize: 24, fontFamily: Fonts.epilogue.bold, color: '#FFFFFF' },
+  heroSub: { fontSize: 13, fontFamily: Fonts.manrope.medium, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  editPill: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    paddingVertical: 10,
-  },
-  infoIcon: {
-    width: 24,
-    textAlign: 'center',
-  },
-  infoText: {
-    flex: 1,
-    gap: 2,
-  },
-  infoLabel: {
-    fontSize: 11,
-    fontFamily: Fonts.manrope.semiBold,
-    color: C.placeholder,
-    textTransform: 'uppercase',
-  },
-  infoValue: {
-    fontSize: 14,
-    fontFamily: Fonts.manrope.semiBold,
-    color: C.charcoal,
-  },
-  infoDivider: {
-    height: 1,
-    backgroundColor: C.offWhite,
-  },
-  editForm: {
-    gap: 16,
-  },
-  editField: {
     gap: 6,
-  },
-  editInput: {
-    height: 48,
-    backgroundColor: C.offWhite,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    fontSize: 14,
-    fontFamily: Fonts.manrope.semiBold,
-    color: C.charcoal,
-  },
-  editActions: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 4,
-  },
-  editCancelBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 100,
-    borderWidth: 1.5,
-    borderColor: C.mediumGray,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  editCancelText: {
-    fontSize: 14,
-    fontFamily: Fonts.manrope.bold,
-    color: C.darkGray,
-  },
-  editSaveBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 100,
-    backgroundColor: C.darkGreen,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  editSaveText: {
-    fontSize: 14,
-    fontFamily: Fonts.manrope.bold,
-    color: C.white,
-  },
-  addressCard: {
-    backgroundColor: C.white,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    minHeight: 32,
     borderRadius: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    gap: 12,
-    // La liste peut contenir plusieurs adresses : sans marge, les cartes se
-    // touchent (la section n'a pas de `gap`).
-    marginBottom: 10,
-    borderLeftWidth: 4,
-    borderLeftColor: C.darkGreen,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    backgroundColor: 'rgba(255,255,255,0.14)',
   },
-  addressIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: C.offWhite,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  addressIconText: {
-    fontSize: 20,
-  },
-  addressText: {
-    flex: 1,
-    gap: 2,
-  },
-  addressType: {
+  editPillText: { fontSize: 12, fontFamily: Fonts.manrope.bold, color: '#FFFFFF' },
+
+  body: { padding: 16, gap: 18 },
+  group: { gap: 8 },
+  groupLabel: {
+    marginLeft: 4,
     fontSize: 12,
     fontFamily: Fonts.manrope.bold,
-    color: C.darkGreen,
-    textTransform: 'uppercase',
-  },
-  addressValue: {
-    fontSize: 13,
-    fontFamily: Fonts.manrope.regular,
-    color: C.charcoal,
-  },
-  addressChevron: {
-    fontSize: 22,
-    color: C.gold,
-    paddingLeft: 4,
-  },
-  addressEmpty: {
-    fontSize: 13,
-    fontFamily: Fonts.manrope.regular,
-    color: C.placeholder,
-    lineHeight: 20,
-    paddingVertical: 8,
-  },
-  addAddressBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 12,
-  },
-  addAddressBtnIcon: {
-    fontSize: 20,
-    color: C.placeholder,
-  },
-  addAddressBtnText: {
-    fontSize: 14,
-    fontFamily: Fonts.manrope.bold,
     color: C.darkGray,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
   },
-  notifCard: {
+  card: {
     backgroundColor: C.white,
-    borderRadius: 16,
-    padding: 20,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: C.lightGray,
+    paddingHorizontal: 14,
   },
-  notifRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10 },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: C.lightGray },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(200,150,62,0.16)',
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 8,
   },
-  notifLabel: {
-    fontSize: 14,
-    fontFamily: Fonts.manrope.regular,
-    color: C.charcoal,
-  },
-  notifDivider: {
-    height: 1,
-    backgroundColor: C.offWhite,
-  },
-  footerLinks: {
-    marginHorizontal: 24,
-    marginTop: 28,
-    gap: 4,
-  },
-  footerLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: C.offWhite,
-    gap: 14,
-  },
-  footerLinkIcon: {
-    width: 28,
-    textAlign: 'center',
-  },
-  footerLinkText: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: Fonts.manrope.semiBold,
-    color: C.darkGreen,
-  },
-  footerLinkChevron: {
-    fontSize: 20,
-    color: C.placeholder,
-  },
+  rowText: { flex: 1, gap: 2 },
+  rowTitle: { fontSize: 15, fontFamily: Fonts.manrope.bold, color: C.charcoal },
+  rowSub: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.darkGray },
+  retryText: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: C.darkGreen },
   badge: {
     minWidth: 22,
     height: 22,
     borderRadius: 11,
     paddingHorizontal: 6,
-    backgroundColor: C.gold,
+    backgroundColor: '#C8963E',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  badgeText: {
-    fontSize: 11,
-    fontFamily: Fonts.manrope.bold,
-    color: C.white,
+  badgeText: { fontSize: 11, fontFamily: Fonts.manrope.bold, color: '#FFFFFF' },
+
+  logoutBtn: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 14,
+    backgroundColor: C.white,
+    borderWidth: 1,
+    borderColor: C.lightGray,
   },
+  logoutText: { fontSize: 15, fontFamily: Fonts.manrope.bold, color: '#B42318' },
 });

@@ -8,6 +8,7 @@ import { getOrder } from '../api/orders';
 import { imageSource } from '../api/restaurants';
 import { submitReview, describeVehicle, vehicleIcon } from '../api/reviews';
 import { Alert } from '../components/AppAlert';
+import TopBar from '../components/TopBar';
 import { goToMain } from '../navigation/goToMain';
 import { useTr } from '../context/LanguageContext';
 import { dateLocale } from '../i18n/tr';
@@ -36,8 +37,6 @@ const StarRow = ({ value, onChange, size = 40, disabled }) => {
  * POST /orders/:id/review — c'est ce qui alimente l'écran « Évaluations »
  * de l'app livreur.
  */
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function EvaluationScreen({ navigation, route }) {
   const tr = useTr();
@@ -55,6 +54,9 @@ export default function EvaluationScreen({ navigation, route }) {
 
   const [restaurantRating, setRestaurantRating] = useState(0);
   const [restaurantComment, setRestaurantComment] = useState('');
+  // Note par plat, indexée par menuItemId. Facultative : un plat non noté
+  // n'est tout simplement pas envoyé.
+  const [dishRatings, setDishRatings] = useState({});
   const [courierRating, setCourierRating] = useState(0);
   const [courierComment, setCourierComment] = useState('');
   const [sending, setSending] = useState(false);
@@ -84,10 +86,17 @@ export default function EvaluationScreen({ navigation, route }) {
   const vehicle = describeVehicle(courier);
   const vIcon = vehicleIcon(courier);
   const isDelivered = order?.status === 'DELIVERED';
-  // Le serveur exige la note du restaurant ; celle du livreur est facultative
-  // mais, si un livreur existe, on ne laisse pas envoyer sans elle : c'est la
-  // raison d'être de cet écran.
-  const canSubmit = isDelivered && restaurantRating > 0 && (!courier || courierRating > 0) && !sending;
+  // Plats de la commande, une ligne par plat même commandé plusieurs fois.
+  const dishes = [];
+  const seenDishes = new Set();
+  for (const it of order?.items ?? []) {
+    if (!it?.menuItemId || seenDishes.has(it.menuItemId)) continue;
+    seenDishes.add(it.menuItemId);
+    dishes.push({ menuItemId: it.menuItemId, name: it.name });
+  }
+  // Seule la note du restaurant est exigée : celles des plats et du livreur
+  // sont facultatives.
+  const canSubmit = isDelivered && restaurantRating > 0 && !sending;
 
   const goHome = () => goToMain(navigation, 'Commandes');
 
@@ -98,7 +107,10 @@ export default function EvaluationScreen({ navigation, route }) {
       await submitReview(order.id, {
         restaurantRating,
         restaurantComment: restaurantComment.trim() || undefined,
-        courierRating: courier ? courierRating : undefined,
+        dishRatings: dishes
+          .filter((d) => dishRatings[d.menuItemId] > 0)
+          .map((d) => ({ menuItemId: d.menuItemId, rating: dishRatings[d.menuItemId] })),
+        courierRating: courier && courierRating > 0 ? courierRating : undefined,
         courierComment: courier && courierComment.trim() ? courierComment.trim() : undefined,
       });
       setSubmitted(true);
@@ -139,16 +151,17 @@ export default function EvaluationScreen({ navigation, route }) {
   const shortId = order?.id ? `#${String(order.id).slice(-8).toUpperCase()}` : '';
 
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
-          <Text style={S.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>{tr('Évaluer la commande')}</Text>
-        <TouchableOpacity onPress={goHome}>
-          <Text style={S.skipText}>{tr('Passer')}</Text>
-        </TouchableOpacity>
-      </View>
+    <View style={S.container}>
+      <TopBar
+        title={tr('Évaluer la commande')}
+        showBack
+        onBackPress={() => navigation.goBack()}
+        right={(
+          <TouchableOpacity onPress={goHome} hitSlop={10} accessibilityRole="button">
+            <Text style={S.skipTextOnBar}>{tr('Passer')}</Text>
+          </TouchableOpacity>
+        )}
+      />
 
       {loading ? (
         <View style={S.centered}>
@@ -199,7 +212,7 @@ export default function EvaluationScreen({ navigation, route }) {
 
             {/* Restaurant */}
             <View style={S.ratingCard}>
-              <Text style={S.ratingCardTitle}>{tr('🍽️ Le restaurant et les plats')}</Text>
+              <Text style={S.ratingCardTitle}>{tr('🍽️ Le restaurant')}</Text>
               <StarRow value={restaurantRating} onChange={setRestaurantRating} disabled={!isDelivered} />
               {restaurantRating > 0 && (
                 <Text style={S.ratingLabel}>{restaurantLabels(tr)[restaurantRating]}</Text>
@@ -216,6 +229,25 @@ export default function EvaluationScreen({ navigation, route }) {
                 editable={isDelivered}
               />
             </View>
+
+            {/* Plats : une note par plat reçu, facultative. */}
+            {dishes.length > 0 && (
+              <View style={S.ratingCard}>
+                <Text style={S.ratingCardTitle}>{tr('🍛 Vos plats')}</Text>
+                <Text style={S.ratingCardSub}>{tr('Notez chaque plat (facultatif)')}</Text>
+                {dishes.map((d) => (
+                  <View key={d.menuItemId} style={S.dishRow}>
+                    <Text style={S.dishName} numberOfLines={2}>{d.name}</Text>
+                    <StarRow
+                      value={dishRatings[d.menuItemId] ?? 0}
+                      onChange={(n) => setDishRatings((prev) => ({ ...prev, [d.menuItemId]: n }))}
+                      size={26}
+                      disabled={!isDelivered}
+                    />
+                  </View>
+                ))}
+              </View>
+            )}
 
             {/* Livreur — uniquement si une course a réellement été faite par
                 quelqu'un. Sans livreur, la section est masquée : le serveur
@@ -259,9 +291,7 @@ export default function EvaluationScreen({ navigation, route }) {
 
           <View style={[S.submitBar, { paddingBottom: insets.bottom + 12 }]}>
             {!canSubmit && !sending && isDelivered && (
-              <Text style={S.submitHint}>
-                {courier ? tr('Notez le restaurant et le livreur pour envoyer') : tr('Notez le restaurant pour envoyer')}
-              </Text>
+              <Text style={S.submitHint}>{tr('Notez le restaurant pour envoyer')}</Text>
             )}
             <TouchableOpacity
               style={[S.submitBtn, !canSubmit && S.submitBtnDisabled]}
@@ -285,6 +315,7 @@ const styles = (C) => StyleSheet.create({
   backIcon: { fontSize: 22, color: C.darkGreen, padding: 4 },
   headerTitle: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
   skipText: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.placeholder },
+  skipTextOnBar: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: 'rgba(255,255,255,0.85)' },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingHorizontal: 32 },
   centeredText: { fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.darkGray, textAlign: 'center', lineHeight: 20 },
   retryBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 100, backgroundColor: C.darkGreen },
@@ -306,6 +337,8 @@ const styles = (C) => StyleSheet.create({
   ratingCardTitle: { fontSize: 15, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
   ratingCardSub: { fontSize: 11, fontFamily: Fonts.manrope.regular, color: C.placeholder },
   ratingLabel: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.gold },
+  dishRow: { gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: C.offWhite },
+  dishName: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
   courierInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   courierAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.lightGray, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   courierAvatarImg: { width: 48, height: 48 },

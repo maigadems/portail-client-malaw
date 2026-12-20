@@ -32,7 +32,13 @@ export const NOTIFICATION_FILTERS = ['all', 'commandes', 'infos'];
 /** Famille d'une notification, déduite de son type. */
 export function notificationFamily(type) {
   const value = String(type ?? '');
-  if (value.startsWith(ORDER_TYPE_PREFIX)) return 'commandes';
+  // `payment_confirmed` est l'étape qui suit directement le règlement : elle
+  // appartient au fil de la commande.
+  if (
+    value.startsWith(ORDER_TYPE_PREFIX)
+    || value.startsWith('payment_')
+    || value === 'review_request'
+  ) return 'commandes';
   return 'infos';
 }
 
@@ -71,6 +77,11 @@ export function markAllRead() {
 
 export function removeNotification(id) {
   return api(`/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Efface tout l'historique du fil (côté serveur, donc sur tous les appareils). */
+export function clearNotifications() {
+  return api('/notifications', { method: 'DELETE' });
 }
 
 export function registerDevice(fcmToken, platform) {

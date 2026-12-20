@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onSessionCleared } from '../api/sessionEvents';
+import { cartPayload, quoteOrder } from '../api/orders';
 
 /**
  * Panier partagé sur tout le tunnel de commande :
@@ -26,6 +27,18 @@ export function CartProvider({ children }) {
   const [payment, setPayment] = useState(null); // { id, api, label }
   const [notes, setNotes] = useState('');
   const [lastOrder, setLastOrder] = useState(null); // dernière commande créée
+  // Frais calculés par le serveur d'après la distance restaurant → adresse
+  // choisie ({ deliveryFee, distanceKm, distanceSource }), ou null tant qu'on
+  // ne la connaît pas.
+  const [quote, setQuote] = useState(null);
+  // Code promo validé par le serveur ({ code, discountAmount, itemsTotal }).
+  // Valable pour le sous-total sur lequel il a été vérifié : si le panier
+  // change, il tombe (le client le réapplique, le serveur recalcule).
+  const [coupon, setCoupon] = useState(null);
+  // Pourboire pour le livreur (FCFA) : hors total, débité en plus. Choisi au
+  // récapitulatif, il ne change pas le devis (le serveur l'ajoute à part).
+  const [tip, setTipState] = useState(0);
+  const setTip = (value) => setTipState(Math.max(0, Math.round(Number(value) || 0)));
 
   // Tant que la relecture du disque n'a pas eu lieu, on n'écrit pas : sinon
   // le premier rendu (panier vide) écraserait le panier enregistré.
@@ -60,7 +73,54 @@ export function CartProvider({ children }) {
     setPayment(null);
     setNotes('');
     setLastOrder(null);
+    setCoupon(null);
+    setTipState(0);
   }), []);
+
+  // Dès qu'une adresse est choisie, le serveur chiffre le panier entier
+  // (POST /orders/quote) : nourriture, frais de service, livraison, remise,
+  // total. C'est ce montant qui sera débité — l'app ne calcule plus le total
+  // elle-même, sinon elle divergerait de l'API dès qu'un taux change.
+  // Le devis porte la clé du panier qu'il chiffre : un devis d'un autre
+  // panier (quantité changée, code retiré) n'est jamais affiché.
+  //
+  // Prix de la carte : ce sont déjà les prix client (marge comprise), le
+  // serveur les envoie ainsi. Ce sous-total sert tant qu'aucun devis n'est là.
+  const localSubtotal = useMemo(() => items.reduce((s, i) => s + i.price * i.qty, 0), [items]);
+  // Un code vérifié sur un autre sous-total ne vaut plus : il est ignoré
+  // (le client le réapplique, le serveur recalcule la remise). Le devis et
+  // la commande portent le même code : sinon le total différerait.
+  const activeCoupon = coupon && coupon.itemsTotal === localSubtotal ? coupon : null;
+  const quoteKey =
+    restaurant?.id && address?.id && items.length > 0
+      ? JSON.stringify([
+          restaurant.id,
+          address.id,
+          items.map((i) => [i.id, i.qty]),
+          activeCoupon?.code ?? null,
+        ])
+      : null;
+  // Redemander le devis du même panier (total refusé par le serveur, réseau
+  // revenu) : le devis en cours est écarté, le bouton attend le nouveau.
+  const [quoteTick, setQuoteTick] = useState(0);
+  const refreshQuote = () => {
+    setQuote(null);
+    setQuoteTick((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!quoteKey) return undefined;
+    let active = true;
+    // Petit délai : taper « + » trois fois ne fait qu'un devis.
+    const timer = setTimeout(() => {
+      quoteOrder(
+        cartPayload({ restaurant, address, items, coupon: activeCoupon }),
+      )
+        .then((q) => { if (active && typeof q?.total === 'number') setQuote({ ...q, key: quoteKey }); })
+        .catch(() => {});
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- quoteKey résume le panier chiffré
+  }, [quoteKey, quoteTick]);
 
   useEffect(() => {
     if (!hydrated.current) return;
@@ -141,21 +201,52 @@ export function CartProvider({ children }) {
     setItems([]);
     setRestaurant(null);
     setNotes('');
+    setCoupon(null);
+    setTipState(0);
   };
 
-  const subtotal = useMemo(() => items.reduce((s, i) => s + i.price * i.qty, 0), [items]);
-  const deliveryFee = restaurant?.deliveryFee ?? 0;
-  // Aucun code promo pour l'instant : le total est le sous-total plus la livraison.
-  const total = subtotal + deliveryFee;
+  // Devis du serveur pour CE panier, sinon rien (estimation locale).
+  const serverQuote = quote && quote.key === quoteKey ? quote : null;
+  const subtotal = serverQuote?.itemsTotal ?? localSubtotal;
+  const serviceFee = serverQuote?.serviceFee ?? 0;
+  const serviceFeePct = serverQuote?.serviceFeePct ?? null;
+  // Frais réels (adresse connue), sinon l'estimation de la liste — calculée
+  // d'après la distance depuis la position du client.
+  const deliveryFee = serverQuote?.deliveryFee ?? restaurant?.deliveryFee ?? 0;
+  const deliveryFeeExact = serverQuote != null;
+  const deliveryDistanceKm = serverQuote?.distanceKm ?? null;
+  const tax = serverQuote?.tax ?? 0;
+  // Le devis dit si le code tient toujours (expiré entre-temps, minimum non
+  // atteint…) : `couponError` pour l'écran, aucune remise dans ce cas.
+  const couponError = serverQuote?.couponError ?? null;
+  const discount = serverQuote ? serverQuote.discountAmount : (activeCoupon?.discountAmount ?? 0);
+  // Livraison offerte par Malaw (minimum atteint, quota du mois non épuisé) :
+  // `deliveryFee` reste le prix plein, la remise est déduite du total.
+  const deliveryDiscount = serverQuote?.deliveryDiscount ?? 0;
+  // `{ applied, minOrderXof, missingXof, remainingThisMonth, monthlyCap }` ou null.
+  const freeDelivery = serverQuote?.freeDelivery ?? null;
+  // Promotion du restaurant sur toute la commande (montant dès un minimum).
+  const orderPromotionDiscount = serverQuote?.orderPromotionDiscount ?? 0;
+  const total = serverQuote?.total ?? Math.max(0, subtotal - discount) + deliveryFee;
+  // Montant envoyé à POST /orders (expectedTotal) : seulement un devis serveur.
+  const quotedTotal = serverQuote?.total ?? null;
+  // Ce qui sera débité : le total de la commande plus le pourboire.
+  const amountToPay = total + tip;
+  const pricingNotice = serverQuote?.pricingNotice ?? null;
   const itemCount = useMemo(() => items.reduce((s, i) => s + i.qty, 0), [items]);
 
   return (
     <CartContext.Provider
       value={{
         restaurant, items, address, payment, notes, lastOrder,
-        subtotal, deliveryFee, total, itemCount,
+        coupon: activeCoupon, discount, couponError, pricingNotice,
+        // Base sur laquelle valider un code promo (prix de la carte).
+        couponBase: localSubtotal,
+        subtotal, serviceFee, serviceFeePct, tax, deliveryFee, deliveryFeeExact, deliveryDistanceKm,
+        deliveryDiscount, freeDelivery, orderPromotionDiscount,
+        total, quotedTotal, refreshQuote, itemCount, tip, amountToPay,
         addItem, addItems, updateQty, removeItem, clearCart,
-        setAddress, setPayment, setNotes, setLastOrder,
+        setAddress, setPayment, setNotes, setLastOrder, setCoupon, setTip,
       }}
     >
       {children}

@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useTr } from '../context/LanguageContext';
+import TopBar from '../components/TopBar';
 
 // Fonction : le texte suit la langue courante. Contenu juridique à faire
 // valider — seul « Free Money » (retiré de l'app) a été corrigé.
@@ -20,7 +21,6 @@ const sections = (tr) => [
 ];
 
 // Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function CGUScreen({ navigation }) {
   const tr = useTr();
@@ -28,14 +28,8 @@ export default function CGUScreen({ navigation }) {
   const S = styles(C);
   const insets = useSafeAreaInsets();
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()} style={S.backBtn}>
-          <Text style={S.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>{tr('Conditions Générales')}</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <View style={S.container}>
+      <TopBar title={tr('Conditions Générales')} showBack onBackPress={() => navigation.goBack()} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={S.scroll}>
         <View style={S.heroBanner}>

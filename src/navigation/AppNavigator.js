@@ -1,5 +1,12 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useTheme, useColors } from '../context/ThemeContext';
+import BottomNavBar, { navBarSpace } from '../components/BottomNavBar';
+import { useKeyboard } from '../hooks/useKeyboard';
+import { useActiveTab, requestTab } from './navTabStore';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 // Auth flow
@@ -24,6 +31,8 @@ import DetailPlatScreen from '../screens/DetailPlatScreen';
 import PanierScreen from '../screens/PanierScreen';
 import AdresseLivraisonScreen from '../screens/AdresseLivraisonScreen';
 import EditionAdresseScreen from '../screens/EditionAdresseScreen';
+import MesAdressesScreen from '../screens/MesAdressesScreen';
+import InfosPersonnellesScreen from '../screens/InfosPersonnellesScreen';
 import ChoixPositionScreen from '../screens/ChoixPositionScreen';
 import RecapCommandeScreen from '../screens/RecapCommandeScreen';
 
@@ -76,9 +85,79 @@ const linking = {
   },
 };
 
+/**
+ * Écrans dont le haut est SOMBRE (barre verte, bandeau vert, photo en plein
+ * cadre) : l'heure, le réseau et la batterie y passent en blanc. Partout
+ * ailleurs le haut est clair (fond crème) : ils restent noirs. Le thème sombre
+ * est sombre partout, donc toujours blanc.
+ */
+const DARK_TOP_ROUTES = new Set([
+  'Splash', 'Main', 'Panier', 'Favoris', 'Suivi', 'DetailRestaurant', 'DetailPlat',
+]);
+
+/**
+ * Écrans SANS barre de navigation du bas :
+ *  - avant la connexion (démarrage, présentation, connexion, inscription…) ;
+ *  - les fiches restaurant et plat, où le bas est occupé par le panier et
+ *    le bouton d'ajout ;
+ *  - les pages de commande : plat à ajouter, panier, adresse, récapitulatif,
+ *    paiement, suivi (qui a la sienne), détail, évaluation et litige — leurs
+ *    boutons d'action occupent le bas de l'écran.
+ */
+const NO_NAV_ROUTES = new Set([
+  'Splash', 'Onboarding1', 'Onboarding2', 'Onboarding3',
+  'Inscription', 'Connexion', 'OTP', 'MotDePasseOublie', 'ResetPassword',
+  'DetailRestaurant', 'DetailPlat',
+  // Pages légales : accessibles avant la connexion (depuis l'inscription), où
+  // la barre du bas ouvrirait l'app sans compte. Pages de lecture : retour seul.
+  'CGU', 'Confidentialite',
+  'Panier', 'AdresseLivraison', 'ChoixPosition', 'EditionAdresse',
+  'RecapCommande', 'Paiement', 'Suivi', 'DetailCommande', 'Evaluation', 'Litige',
+]);
+
+// Pages où la barre FLOTTE par-dessus le contenu, comme sur les onglets : la
+// page prévoit elle-même l'espace qu'elle lui laisse (voir navBarSpace). Sur
+// les autres, la page s'arrête au-dessus de la barre.
+const OVERLAY_NAV_ROUTES = new Set(['Main']);
+
+// Onglet à mettre en évidence selon la page ; aucun pour les autres.
+const TAB_FOR_ROUTE = { Historique: 'Commandes', Parametres: 'Profil' };
+
 export default function AppNavigator() {
+  const { isDark } = useTheme();
+  const C = useColors();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboard();
+  const [routeName, setRouteName] = useState(null);
+  // Onglet affiché par l'écran principal, pour le mettre en évidence dessus.
+  const mainTab = useActiveTab();
+
+  // Barre d'état et barre de navigation : d'après l'écran affiché.
+  const syncStatusBar = useCallback(() => {
+    const name = navigationRef.getCurrentRoute()?.name;
+    setRouteName(name ?? null);
+    setStatusBarStyle(isDark || DARK_TOP_ROUTES.has(name) ? 'light' : 'dark');
+  }, [isDark]);
+
+  // Barre flottante du bas sur toutes les pages sauf celles listées plus haut.
+  // Masquée clavier ouvert, pour ne pas se poser dessus.
+  const showNav = routeName != null && !NO_NAV_ROUTES.has(routeName) && !keyboard.visible;
+  const overlayNav = showNav && OVERLAY_NAV_ROUTES.has(routeName);
+  const navSpace = showNav && !overlayNav ? navBarSpace(insets.bottom) : 0;
+
+  // Changement de thème sans changement d'écran.
+  useEffect(() => {
+    if (navigationRef.isReady()) syncStatusBar();
+  }, [syncStatusBar]);
+
   return (
-    <NavigationContainer ref={navigationRef} linking={linking}>
+    <View style={{ flex: 1, backgroundColor: C.cream }}>
+    {/* L'écran s'arrête au-dessus de la barre (pas dessous) : ses boutons du
+        bas restent libres. Il n'a donc plus de zone de sécurité basse à
+        gérer, la barre s'en charge. */}
+    <View style={{ flex: 1, paddingBottom: navSpace }}>
+    <SafeAreaInsetsContext.Provider value={showNav && !overlayNav ? { ...insets, bottom: 0 } : insets}>
+    <NavigationContainer ref={navigationRef} linking={linking} onReady={syncStatusBar} onStateChange={syncStatusBar}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }} initialRouteName="Splash">
 
         {/* Onboarding */}
@@ -107,6 +186,8 @@ export default function AppNavigator() {
         {/* Enregistrement d'une adresse en deux temps : on choisit d'abord le
             lieu sur une carte plein écran, puis son type et son nom. */}
         <Stack.Screen name="ChoixPosition" component={ChoixPositionScreen} />
+        <Stack.Screen name="MesAdresses" component={MesAdressesScreen} />
+        <Stack.Screen name="InfosPersonnelles" component={InfosPersonnellesScreen} />
         <Stack.Screen name="EditionAdresse" component={EditionAdresseScreen} />
         {/* Le choix du moyen de paiement se fait sur le récapitulatif. */}
         <Stack.Screen name="RecapCommande" component={RecapCommandeScreen} />
@@ -156,5 +237,24 @@ export default function AppNavigator() {
         <Stack.Screen name="Confidentialite" component={ConfidentialiteScreen} />
       </Stack.Navigator>
     </NavigationContainer>
+    </SafeAreaInsetsContext.Provider>
+    </View>
+
+    {showNav ? (
+      <BottomNavBar
+        activeTab={routeName === 'Main' ? mainTab : (TAB_FOR_ROUTE[routeName] ?? null)}
+        // Un onglet ramène à l'application principale, sur l'onglet choisi,
+        // avec le même mouvement que le bouton retour (la pile revient sur
+        // Main au lieu d'empiler une nouvelle page). 	abNonce fait réagir
+        // les onglets même si l'onglet demandé est déjà celui des paramètres.
+        // Explorer rouvre la page de base de la recherche.
+        onTabPress={(tab) => {
+          // Sur l'écran principal : on change d'onglet sur place.
+          if (routeName === 'Main' && requestTab(tab)) return;
+          navigationRef.navigate('Main', { initialTab: tab, tabNonce: Date.now() });
+        }}
+      />
+    ) : null}
+    </View>
   );
 }

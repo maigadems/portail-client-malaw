@@ -18,4 +18,7 @@ export const POSTICHES = [
   'Poisson',
   'Viande',
   'Fruit de mer',
+  'Burgers',
+  'Desserts',
+  'Boissons',
 ];

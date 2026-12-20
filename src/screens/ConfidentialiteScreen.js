@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { hasSession } from '../api/favorites';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useTr } from '../context/LanguageContext';
+import TopBar from '../components/TopBar';
 
 const DPO_EMAIL = 'dpo@malaw.sn';
 
@@ -33,22 +35,23 @@ const rights = (tr) => [
 ];
 
 // Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function ConfidentialiteScreen({ navigation }) {
+  // Sans session (page ouverte depuis l'inscription), le lien vers les
+  // Paramètres donnerait accès à l'app : on ne l'affiche pas.
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    let active = true;
+    hasSession().then((ok) => { if (active) setSignedIn(ok); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const tr = useTr();
   const C = useColors();
   const S = styles(C);
   const insets = useSafeAreaInsets();
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()} style={S.backBtn}>
-          <Text style={S.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>{tr('Confidentialité')}</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <View style={S.container}>
+      <TopBar title={tr('Confidentialité')} showBack onBackPress={() => navigation.goBack()} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={S.scroll}>
         <View style={S.heroBanner}>
@@ -75,7 +78,7 @@ export default function ConfidentialiteScreen({ navigation }) {
 
         <View style={S.rightsCard}>
           <Text style={S.rightsTitle}>{tr('Exercer vos droits')}</Text>
-          {rights(tr).map((r, i) => (
+          {rights(tr).filter((r) => signedIn || !r.screen).map((r, i) => (
             <TouchableOpacity
               key={i}
               style={S.rightRow}

@@ -186,7 +186,8 @@ describe('B3 — vérification du numéro', () => {
 });
 
 describe('B6 — Recommander avec un panier en cours', () => {
-  const CommandesScreen = require('../screens/HistoriqueScreen').default;
+  // « Recommander » vit désormais sur la fiche détail d'une commande livrée.
+  const DetailCommandeScreen = require('../screens/DetailCommandeScreen').default;
 
   it('demande confirmation et garde le panier si le client refuse', async () => {
     await client.saveSession({ token: 'access-1', refreshToken: 'refresh-1' });
@@ -197,24 +198,23 @@ describe('B6 — Recommander avec un panier en cours', () => {
     };
     await AsyncStorage.setItem('@malaw/cart', JSON.stringify(currentCart));
     mockApi({
-      'GET /orders': response(200, {
-        items: [{
-          id: 'o1', status: 'DELIVERED', paymentMethod: 'WAVE', paymentStatus: 'PAID', total: 3500,
-          createdAt: '2026-10-20T12:00:00Z', restaurant: { id: 'r1', name: 'Chez Fatou' },
-          items: [{ name: 'Yassa Poulet', quantity: 1, menuItemId: 'm1', unitPrice: 3000 }],
-        }],
-        nextCursor: null,
+      'GET /orders/o1': response(200, {
+        id: 'o1', status: 'DELIVERED', paymentMethod: 'WAVE', paymentStatus: 'PAID', total: 3500,
+        itemsTotal: 3000, deliveryFee: 500, review: { id: 'rv1' },
+        createdAt: '2026-10-20T12:00:00Z', restaurant: { id: 'r1', name: 'Chez Fatou' },
+        items: [{ name: 'Yassa Poulet', quantity: 1, menuItemId: 'm1', unitPrice: 3000 }],
       }),
+      'GET /orders/o1/history': response(200, []),
       'GET /restaurants/r1': response(200, restaurantDetail),
     });
     const navigation = fakeNavigation();
 
     await render(
       <CartProvider>
-        <CommandesScreen navigation={navigation} />
+        <DetailCommandeScreen navigation={navigation} route={{ params: { orderId: 'o1' } }} />
       </CartProvider>,
     );
-    await fireEvent.press(await screen.findByText(fr.orders.reorder));
+    await fireEvent.press(await screen.findByText('Recommander la même chose'));
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalled());
     const [title, , buttons] = alertSpy.mock.calls.at(-1);

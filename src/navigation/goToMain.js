@@ -8,10 +8,11 @@ import { onSessionCleared } from '../api/sessionEvents';
  * depuis l'accueil y ramenait), et après un paiement elle gardait le tunnel
  * au panier vidé.
  */
-export function goToMain(navigation, initialTab) {
+export function goToMain(navigation, initialTab, extraParams) {
+  const params = initialTab || extraParams ? { ...(initialTab ? { initialTab } : {}), ...extraParams } : undefined;
   navigation.reset({
     index: 0,
-    routes: [{ name: 'Main', params: initialTab ? { initialTab } : undefined }],
+    routes: [{ name: 'Main', params }],
   });
 }
 

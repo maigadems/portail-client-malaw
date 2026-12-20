@@ -46,6 +46,46 @@ export function removeFavorite(restaurantId) {
   return api(`/users/me/favorites/${encodeURIComponent(restaurantId)}`, { method: 'DELETE' });
 }
 
+// ---------- Plats favoris ----------
+//   GET    /users/me/favorites/dishes            → { items: [plat + restaurant, ...] }
+//   POST   /users/me/favorites/dishes/:menuItemId
+//   DELETE /users/me/favorites/dishes/:menuItemId
+
+export async function listFavoriteDishes() {
+  const data = await api('/users/me/favorites/dishes');
+  return data?.items ?? [];
+}
+
+export async function addFavoriteDish(menuItemId) {
+  try {
+    return await api(`/users/me/favorites/dishes/${encodeURIComponent(menuItemId)}`, { method: 'POST' });
+  } catch (e) {
+    // 409 : déjà en favori — c'est le résultat voulu.
+    if (e instanceof ApiError && e.status === 409) return null;
+    throw e;
+  }
+}
+
+export function removeFavoriteDish(menuItemId) {
+  return api(`/users/me/favorites/dishes/${encodeURIComponent(menuItemId)}`, { method: 'DELETE' });
+}
+
+/** Identifiants des plats favoris, pour colorer les cœurs d'une liste. */
+export async function favoriteDishIds() {
+  const items = await listFavoriteDishes();
+  return new Set(items.map((d) => d.id));
+}
+
+/** Bascule le favori d'un plat et renvoie le nouvel état (true = en favori). */
+export async function toggleFavoriteDish(menuItemId, currentlyFavorite) {
+  if (currentlyFavorite) {
+    await removeFavoriteDish(menuItemId);
+    return false;
+  }
+  await addFavoriteDish(menuItemId);
+  return true;
+}
+
 /** Identifiants des restaurants favoris, pour colorer les cœurs d'une liste. */
 export async function favoriteIds() {
   const items = await listFavorites();

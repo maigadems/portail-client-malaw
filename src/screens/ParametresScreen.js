@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import TopBar from '../components/TopBar';
 import {
   View,
   Text,
@@ -13,7 +14,6 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getColors, Fonts } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
@@ -30,8 +30,8 @@ import { Alert } from '../components/AppAlert';
 import DataUnavailable from '../components/DataUnavailable';
 
 const LANGUAGES = [
-  { id: 'fr', label: 'Français', flag: '🇫🇷' },
-  { id: 'en', label: 'English', flag: '🇬🇧' },
+  { id: 'fr', label: 'Français' },
+  { id: 'en', label: 'English' },
 ];
 
 // Version réelle de l'app (app.config.js), et non un « build 42 » écrit en
@@ -42,11 +42,14 @@ const VERSION = Constants.expoConfig?.version ?? '—';
 // ils seraient recréés à chaque render et tous les Switch seraient remontés,
 // d'où le "saut" visible des autres toggles quand on en actionne un. On leur
 // passe Colors/s en props puisqu'ils en dépendent.
-function Section({ Colors, title, children }) {
+function Section({ Colors, title, icon, children }) {
   const S = styles(Colors);
   return (
     <View style={S.section}>
-      <Text style={S.sectionTitle}>{title}</Text>
+      <View style={S.sectionHead}>
+        {!!icon && <Ionicons name={icon} size={16} color={Colors.gold} />}
+        <Text style={S.sectionTitle}>{title}</Text>
+      </View>
       <View style={S.sectionCard}>{children}</View>
     </View>
   );
@@ -59,7 +62,7 @@ function RowLink({ Colors, icon, label, value, onPress, danger }) {
       <Ionicons name={icon} size={20} color={danger ? '#DC2626' : Colors.charcoal} style={S.rowIcon} />
       <Text style={[S.rowLabel, danger && S.rowLabelDanger]}>{label}</Text>
       {value && <Text style={S.rowValue}>{value}</Text>}
-      <Text style={[S.rowChevron, danger && { color: '#DC2626' }]}>›</Text>
+      <Ionicons name="chevron-forward" size={18} color={danger ? '#DC2626' : Colors.placeholder} />
     </TouchableOpacity>
   );
 }
@@ -96,7 +99,6 @@ function RowSwitch({ Colors, icon, label, value, onToggle, disabled, soon }) {
 }
 
 export default function ParametresScreen({ navigation }) {
-  const insets = useSafeAreaInsets();
   const { isDark, toggleTheme } = useTheme();
   const { lang, t, setLang } = useLang();
   const tr = useTr();
@@ -220,19 +222,13 @@ export default function ParametresScreen({ navigation }) {
   };
 
   return (
-    <View style={[styles(Colors).container, { paddingTop: insets.top }]}>
-      <View style={styles(Colors).header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles(Colors).backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles(Colors).headerTitle}>{s.title}</Text>
-        <View style={{ width: 32 }} />
-      </View>
+    <View style={styles(Colors).container}>
+      <TopBar title={s.title} showBack onBackPress={() => navigation.goBack()} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, gap: 4 }}>
 
         {/* Account — données réelles de la session */}
-        <Section Colors={Colors} title={s.account}>
+        <Section Colors={Colors} icon="person-outline" title={s.account}>
           <RowInfo Colors={Colors} notProvided={s.notProvided} icon="person-outline" label={s.accountName} value={user?.name} />
           <View style={styles(Colors).rowDivider} />
           <RowInfo Colors={Colors} notProvided={s.notProvided} icon="call-outline" label={s.accountPhone} value={formatPhone(user?.phone)} />
@@ -241,7 +237,7 @@ export default function ParametresScreen({ navigation }) {
         </Section>
 
         {/* Language */}
-        <Section Colors={Colors} title={s.language}>
+        <Section Colors={Colors} icon="language-outline" title={s.language}>
           <View style={styles(Colors).langGrid}>
             {LANGUAGES.map(l => (
               <TouchableOpacity
@@ -249,16 +245,16 @@ export default function ParametresScreen({ navigation }) {
                 style={[styles(Colors).langChip, lang === l.id && styles(Colors).langChipActive]}
                 onPress={() => handleLang(l.id)}
               >
-                <Text style={styles(Colors).langFlag}>{l.flag}</Text>
+                <Ionicons name="language-outline" size={22} color={lang === l.id ? Colors.darkGreen : Colors.darkGray} />
                 <Text style={[styles(Colors).langLabel, lang === l.id && styles(Colors).langLabelActive]}>{l.label}</Text>
-                {lang === l.id && <Text style={styles(Colors).langCheck}>✓</Text>}
+                {lang === l.id && <Ionicons name="checkmark-circle" size={16} color={Colors.darkGreen} />}
               </TouchableOpacity>
             ))}
           </View>
         </Section>
 
         {/* Notifications */}
-        <Section Colors={Colors} title={s.notifications}>
+        <Section Colors={Colors} icon="notifications-outline" title={s.notifications}>
           {loadingSettings ? (
             <ActivityIndicator color={Colors.darkGreen} style={{ paddingVertical: 20 }} />
           ) : settingsFailed && !settings ? (
@@ -273,21 +269,21 @@ export default function ParametresScreen({ navigation }) {
         </Section>
 
         {/* Appearance */}
-        <Section Colors={Colors} title={s.appearance}>
+        <Section Colors={Colors} icon="color-palette-outline" title={s.appearance}>
           <RowSwitch Colors={Colors} icon="moon-outline" label={s.darkMode} value={isDark} onToggle={toggleTheme} />
         </Section>
 
         {/* Security — « Biométrie » et « Double authentification » (bientôt
             disponibles) ont été retirés : des options qui ne font rien se
             lisent comme une panne. */}
-        <Section Colors={Colors} title={s.security}>
+        <Section Colors={Colors} icon="lock-closed-outline" title={s.security}>
           <RowLink Colors={Colors} icon="key-outline" label={s.changePassword} onPress={() => navigation.navigate('ResetPassword')} />
         </Section>
 
         {/* Legal — « Cookies » ne menait qu'à une alerte ; « Mes données »
             ouvre la politique de confidentialité, qui permet d'exercer ses
             droits (accès, rectification, suppression). */}
-        <Section Colors={Colors} title={s.legal}>
+        <Section Colors={Colors} icon="document-text-outline" title={s.legal}>
           <RowLink Colors={Colors} icon="document-text-outline" label={s.cgu} onPress={() => navigation.navigate('CGU')} />
           <View style={styles(Colors).rowDivider} />
           <RowLink Colors={Colors} icon="lock-closed-outline" label={s.privacy} onPress={() => navigation.navigate('Confidentialite')} />
@@ -297,14 +293,14 @@ export default function ParametresScreen({ navigation }) {
 
         {/* Support — « FAQ » et « Noter l'app » (des alertes sans contenu)
             retirés ; le numéro est celui du service client. */}
-        <Section Colors={Colors} title={s.support}>
+        <Section Colors={Colors} icon="chatbubble-ellipses-outline" title={s.support}>
           <RowLink Colors={Colors} icon="call-outline" label={s.contact} value={SUPPORT_PHONE_LABEL} onPress={() => Linking.openURL(SUPPORT_TEL_URL).catch(() => {})} />
           <View style={styles(Colors).rowDivider} />
           <RowLink Colors={Colors} icon="bug-outline" label={s.reportBug} onPress={() => Linking.openURL(BUG_REPORT_URL).catch(() => {})} />
         </Section>
 
         {/* Danger zone */}
-        <Section Colors={Colors} title={s.dangerZone}>
+        <Section Colors={Colors} icon="warning-outline" title={s.dangerZone}>
           <RowLink Colors={Colors} icon="log-out-outline" label={s.logout} onPress={handleLogout} />
           <View style={styles(Colors).rowDivider} />
           <RowLink
@@ -396,6 +392,7 @@ const styles = (Colors) => StyleSheet.create({
   backIcon: { fontSize: 22, color: Colors.darkGreen, padding: 4 },
   headerTitle: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: Colors.darkGreen },
   section: { gap: 8, marginTop: 20 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 },
   sectionTitle: { fontSize: 13, fontFamily: Fonts.manrope.bold, color: Colors.placeholder, textTransform: 'uppercase', letterSpacing: 0.5, paddingLeft: 4 },
   sectionCard: { backgroundColor: Colors.white, borderRadius: 20, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, gap: 14 },
@@ -411,10 +408,8 @@ const styles = (Colors) => StyleSheet.create({
   langGrid: { flexDirection: 'row', gap: 10, padding: 16 },
   langChip: { flex: 1, flexDirection: 'column', alignItems: 'center', gap: 4, paddingVertical: 12, borderRadius: 14, borderWidth: 1.5, borderColor: Colors.mediumGray, backgroundColor: Colors.cream },
   langChipActive: { borderColor: Colors.darkGreen, backgroundColor: Colors.darkGreen + '18' },
-  langFlag: { fontSize: 24 },
   langLabel: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: Colors.darkGray },
   langLabelActive: { color: Colors.darkGreen, fontFamily: Fonts.manrope.bold },
-  langCheck: { fontSize: 12, color: Colors.darkGreen, fontFamily: Fonts.manrope.bold },
   versionBlock: { alignItems: 'center', gap: 6, paddingTop: 24, paddingBottom: 8 },
   versionLogo: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   versionAppName: { fontSize: 16, fontFamily: Fonts.epilogue.black, color: Colors.darkGreen },

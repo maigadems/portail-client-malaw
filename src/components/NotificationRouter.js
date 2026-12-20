@@ -52,7 +52,10 @@ function whenAppReady(callback) {
 }
 
 export default function NotificationRouter() {
-  const response = Notifications.useLastNotificationResponse();
+  // Pas de notifications push sur le web : le hook n'y existe pas.
+  // Platform.OS est constant pour toute la vie de l'app, l'ordre des hooks ne change donc jamais.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const response = Platform.OS === 'web' ? null : Notifications.useLastNotificationResponse();
   const { setLastOrder } = useCart();
   const handled = useRef(null);
 
@@ -62,12 +65,18 @@ export default function NotificationRouter() {
     if (!id || handled.current === id) return undefined;
     handled.current = id;
 
-    const orderId = response.notification?.request?.content?.data?.orderId;
+    const data = response.notification?.request?.content?.data;
+    const orderId = data?.orderId;
     if (!orderId) return undefined;
 
     return whenAppReady(async () => {
       // Sans session, rien à ouvrir : l'écran de connexion reste affiché.
       if (!(await getToken())) return;
+      // Invitation à évaluer : direct sur l'écran d'évaluation.
+      if (data?.action === 'review') {
+        navigationRef.navigate('Evaluation', { orderId });
+        return;
+      }
       try {
         const order = await getOrder(orderId);
         if (isOrderTrackable(order)) {

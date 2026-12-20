@@ -31,7 +31,7 @@ import AppAlertHost from './src/components/AppAlert';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import OfflineBanner from './src/components/OfflineBanner';
 import NotificationRouter from './src/components/NotificationRouter';
-import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { ThemeProvider } from './src/context/ThemeContext';
 import { LanguageProvider } from './src/context/LanguageContext';
 import { CartProvider } from './src/context/CartContext';
 import { OrderProvider } from './src/context/OrderContext';
@@ -39,10 +39,11 @@ import { OrderProvider } from './src/context/OrderContext';
 SplashScreen.preventAutoHideAsync();
 
 function Root() {
-  const { isDark } = useTheme();
   return (
     <>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* Style initial seulement : le navigateur l'ajuste ensuite à chaque écran
+          (barre verte = icônes blanches, fond crème = icônes noires). */}
+      <StatusBar style="light" />
       <AppNavigator />
       {/* Tap sur une notification push → la commande concernée. */}
       <NotificationRouter />

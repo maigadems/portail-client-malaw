@@ -30,6 +30,12 @@ const mockCart = {
   subtotal: 6000,
   deliveryFee: 500,
   total: 6500,
+  // Devis du serveur reçu : c'est ce total que POST /orders doit retrouver.
+  quotedTotal: 6500,
+  serviceFee: 0,
+  tax: 0,
+  discount: 0,
+  refreshQuote: jest.fn(),
   setLastOrder: jest.fn(),
   clearCart: jest.fn(),
 };
@@ -74,8 +80,46 @@ it('retrouve la commande déjà créée sur un rejeu idempotent et mène au paie
   expect(mockTrackOrder).toHaveBeenCalledWith(createdOrder);
   // La requête portait bien une clé d'idempotence.
   expect(fetchMock.mock.calls[0][1].headers['Idempotency-Key']).toMatch(/^idem-/);
+  // Et le total annoncé au client, que le serveur doit retrouver.
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ expectedTotal: 6500 });
 });
 
+it('total refusé (PRICE_CHANGED) : redemande le devis, rien n’est débité', async () => {
+  mockApi({
+    'POST /orders': response(409, {
+      statusCode: 409,
+      code: 'PRICE_CHANGED',
+      message: 'Le montant a changé',
+      total: 7100,
+    }),
+  });
+  const navigation = fakeNavigation();
+  await render(<RecapCommandeScreen navigation={navigation} />);
+
+  await fireEvent.press(screen.getByText(/Payer .* FCFA/));
+
+  await waitFor(() => expect(mockCart.refreshQuote).toHaveBeenCalled(), { timeout: 8000 });
+  expect(navigation.replace).not.toHaveBeenCalled();
+});
+
+it('débite le pourboire en plus du total, sans le compter dans le total annoncé', async () => {
+  const fetchMock = mockApi({ 'POST /orders': response(201, createdOrder) });
+  mockCart.tip = 500;
+  mockCart.setTip = jest.fn();
+  try {
+    const navigation = fakeNavigation();
+    await render(<RecapCommandeScreen navigation={navigation} />);
+
+    // Le bouton annonce ce qui sera débité : 6 500 + 500 de pourboire.
+    await fireEvent.press(screen.getByText(/Payer 7.000 FCFA/));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled(), { timeout: 8000 });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ expectedTotal: 6500, tipXof: 500 });
+  } finally {
+    delete mockCart.tip;
+    delete mockCart.setTip;
+  }
+});
 it('réutilise la même clé d’idempotence quand le client réessaie après une coupure', async () => {
   const keys = [];
   mockApi({

@@ -48,10 +48,16 @@ export default {
       },
     },
     web: {
+      // Export statique d'une seule page (SPA) : le serveur renvoie index.html
+      // pour toute URL.
+      bundler: 'metro',
+      output: 'single',
       favicon: './assets/favicon.png',
     },
     plugins: [
       'expo-font',
+      // Reçu PDF de la commande livrée : partagé via la feuille de partage.
+      'expo-sharing',
       [
         'expo-splash-screen',
         {
@@ -72,7 +78,10 @@ export default {
       [
         'expo-image-picker',
         {
-          photosPermission: 'Malaw accède à vos photos pour définir votre photo de profil.',
+          photosPermission:
+            'Malaw accède à vos photos pour votre photo de profil et pour joindre une photo à une réclamation.',
+          cameraPermission:
+            'Malaw utilise l’appareil photo pour joindre une photo du problème à une réclamation.',
         },
       ],
       [

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import TopBar from '../components/TopBar';
 import {
   View,
   Text,
@@ -17,8 +18,9 @@ import { useColors } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
 import { useLang } from '../context/LanguageContext';
 import { getOrder, getPaymentUrl, simulatePayment } from '../api/orders';
+import { paidAmount } from '../api/paidAmount';
 import { Alert } from '../components/AppAlert';
-import { dateLocale, tr } from '../i18n/tr';
+import { dateLocale } from '../i18n/tr';
 import { goToMain } from '../navigation/goToMain';
 
 /**
@@ -50,8 +52,6 @@ function isStubUrl(url) {
   return typeof url === 'string' && url.includes('pay.unitech.sn/stub');
 }
 
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function PaiementScreen({ navigation, route }) {
   const C = useColors();
@@ -75,13 +75,14 @@ export default function PaiementScreen({ navigation, route }) {
   // Montant affiché sur le bouton de paiement simulé. Connu quand on arrive
   // du récapitulatif ou du suivi (lastOrder) ; sinon relu sur la commande.
   const [amount, setAmount] = useState(
-    cart.lastOrder?.id === orderId ? cart.lastOrder?.total ?? null : null,
+    // Total + pourboire : c'est le montant débité.
+    cart.lastOrder?.id === orderId && typeof cart.lastOrder?.total === 'number' ? paidAmount(cart.lastOrder) : null,
   );
   useEffect(() => {
     if (amount != null || !orderId) return undefined;
     let cancelled = false;
     getOrder(orderId)
-      .then((o) => { if (!cancelled && typeof o?.total === 'number') setAmount(o.total); })
+      .then((o) => { if (!cancelled && typeof o?.total === 'number') setAmount(paidAmount(o)); })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [amount, orderId]);
@@ -270,14 +271,8 @@ export default function PaiementScreen({ navigation, route }) {
   const busy = resolving || checking || simulating;
 
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={handleAbandon} disabled={busy}>
-          <Text style={[S.backIcon, busy && S.disabled]}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>{pay.title}</Text>
-        <View style={{ width: 32 }} />
-      </View>
+    <View style={S.container}>
+      <TopBar title={pay.title} showBack onBackPress={handleAbandon} backDisabled={busy} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -401,14 +396,8 @@ export default function PaiementScreen({ navigation, route }) {
         onRequestClose={closeWebview}
         presentationStyle="fullScreen"
       >
-        <View style={[S.container, { paddingTop: insets.top }]}>
-          <View style={S.header}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={closeWebview}>
-              <Text style={S.backIcon}>←</Text>
-            </TouchableOpacity>
-            <Text style={S.headerTitle}>{pay.webviewTitle}</Text>
-            <View style={{ width: 32 }} />
-          </View>
+        <View style={S.container}>
+          <TopBar title={pay.webviewTitle} showBack onBackPress={closeWebview} />
 
           {webviewFailed ? (
             <View style={{ padding: 20, gap: 16 }}>

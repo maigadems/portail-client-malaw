@@ -57,23 +57,40 @@ describe('sans serveur', () => {
     expect(screen.queryByText('Continuer sans connexion')).toBeNull();
   });
 
-  it('Profil : signale adresses et préférences, puis recharge', async () => {
+  it('Profil : signale les préférences indisponibles, puis recharge', async () => {
     const ProfilScreen = require('../screens/ProfilScreen').default;
     let up = false;
     const when = (body) => () => { if (!up) offline(); return response(200, body); };
     mockApi({
-      'GET /users/me/addresses': when({ items: [{ id: 'a1', label: 'Maison', line: 'Rue 10, Dakar' }] }),
       'GET /users/me/settings': when({ pushEnabled: true }),
       'GET /notifications/unread-count': when({ count: 0 }),
       'GET /users/me': when({ id: 'u1', name: 'Awa' }),
     });
     await render(<ProfilScreen navigation={fakeNavigation()} />);
 
-    await waitFor(() => expect(screen.getAllByText(UNAVAILABLE)).toHaveLength(2), { timeout: 8000 });
+    const retry = await screen.findByText('Réessayer', {}, { timeout: 8000 });
+
+    up = true;
+    await fireEvent.press(retry);
+    await waitFor(() => expect(screen.queryByText('Réessayer')).toBeNull(), { timeout: 8000 });
+  }, 20000);
+
+  it('Mes adresses : signale l’échec sans annoncer « aucune adresse », puis recharge', async () => {
+    const MesAdressesScreen = require('../screens/MesAdressesScreen').default;
+    let up = false;
+    mockApi({
+      'GET /users/me/addresses': () => {
+        if (!up) offline();
+        return response(200, { items: [{ id: 'a1', label: 'Maison', line: 'Rue 10, Dakar' }] });
+      },
+    });
+    await render(<MesAdressesScreen navigation={fakeNavigation()} />);
+
+    await waitFor(() => expect(screen.getAllByText(UNAVAILABLE)).toHaveLength(1), { timeout: 8000 });
     expect(screen.queryByText(fr.profile.noAddresses)).toBeNull();
 
     up = true;
-    await fireEvent.press(screen.getAllByText('Réessayer')[0]);
-    await waitFor(() => expect(screen.queryByText(UNAVAILABLE)).toBeNull(), { timeout: 8000 });
+    await fireEvent.press(screen.getByText('Réessayer'));
+    expect(await screen.findByText('Rue 10, Dakar', {}, { timeout: 8000 })).toBeTruthy();
   }, 20000);
 });

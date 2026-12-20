@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import TopBar from '../components/TopBar';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -8,10 +9,13 @@ import { useColors } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
 import { useLang } from '../context/LanguageContext';
 import { getOrder, getOrderHistory } from '../api/orders';
+import { paidAmount } from '../api/paidAmount';
 import { imageSource } from '../api/restaurants';
 import { orderDisplayStatus, isOrderTrackable, needsOnlinePayment } from '../api/tracking';
 import { paymentLabelFor } from '../constants/payments';
 import { dateLocale, tr } from '../i18n/tr';
+import DeliveredOrderView from '../components/DeliveredOrderView';
+import CancelledOrderView from '../components/CancelledOrderView';
 
 /**
  * Fiche d'une commande passée.
@@ -38,8 +42,6 @@ function formatTime(value) {
   return new Date(value).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function DetailCommandeScreen({ navigation, route }) {
   const C = useColors();
@@ -88,19 +90,11 @@ export default function DetailCommandeScreen({ navigation, route }) {
     navigation.navigate('Suivi');
   };
 
-  const header = (
-    <View style={S.topBar}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()} style={S.backBtn}>
-        <Text style={S.backIcon}>←</Text>
-      </TouchableOpacity>
-      <Text style={S.topBarTitle}>{o.detailTitle}</Text>
-      <View style={{ width: 32 }} />
-    </View>
-  );
+  const header = <TopBar title={o.detailTitle} showBack onBackPress={() => navigation.goBack()} />;
 
   if (loading) {
     return (
-      <View style={[S.container, { paddingTop: insets.top }]}>
+      <View style={S.container}>
         {header}
         <View style={S.stateWrap}><ActivityIndicator color={C.darkGreen} /></View>
       </View>
@@ -109,7 +103,7 @@ export default function DetailCommandeScreen({ navigation, route }) {
 
   if (error || !order) {
     return (
-      <View style={[S.container, { paddingTop: insets.top }]}>
+      <View style={S.container}>
         {header}
         <View style={S.stateWrap}>
           <Text style={S.stateText}>{error || o.notFound}</Text>
@@ -119,6 +113,25 @@ export default function DetailCommandeScreen({ navigation, route }) {
         </View>
       </View>
     );
+  }
+
+  // Commande livrée : même page que le suivi après remise (notation rapide,
+  // reçu PDF, « Recommander la même chose »).
+  if (order.status === 'DELIVERED') {
+    return (
+      <DeliveredOrderView
+        order={order}
+        navigation={navigation}
+        onBack={() => navigation.goBack()}
+        onReviewed={load}
+      />
+    );
+  }
+
+  // Commande annulée ou expirée : même trame, centrée sur le motif et le
+  // remboursement.
+  if (order.status === 'CANCELLED' || orderDisplayStatus(order) === 'expired') {
+    return <CancelledOrderView order={order} navigation={navigation} onBack={() => navigation.goBack()} />;
   }
 
   const cover = imageSource(order.restaurant?.imageUrl);
@@ -137,7 +150,7 @@ export default function DetailCommandeScreen({ navigation, route }) {
   const canResumePayment = needsOnlinePayment(order);
 
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
+    <View style={S.container}>
       {header}
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32, gap: 14 }}>
@@ -188,19 +201,50 @@ export default function DetailCommandeScreen({ navigation, route }) {
             <Text style={S.amountLabel}>{o.subtotal}</Text>
             <Text style={S.amountValue}>{(order.itemsTotal ?? 0).toLocaleString()} FCFA</Text>
           </View>
+          {order.serviceFeeXof > 0 && (
+            <View style={S.amountRow}>
+              <Text style={S.amountLabel}>{tr('Frais de service')}</Text>
+              <Text style={S.amountValue}>{order.serviceFeeXof.toLocaleString()} FCFA</Text>
+            </View>
+          )}
           <View style={S.amountRow}>
             <Text style={S.amountLabel}>{o.deliveryFee}</Text>
             <Text style={S.amountValue}>{(order.deliveryFee ?? 0).toLocaleString()} FCFA</Text>
           </View>
+          {order.deliveryDiscountXof > 0 && (
+            <View style={S.amountRow}>
+              <Text style={S.amountLabel}>{tr('Livraison offerte')}</Text>
+              <Text style={[S.amountValue, { color: C.gold }]}>−{order.deliveryDiscountXof.toLocaleString()} FCFA</Text>
+            </View>
+          )}
+          {order.restaurantPromoClientXof > 0 && (
+            <View style={S.amountRow}>
+              <Text style={S.amountLabel}>{tr('Promotion du restaurant')}</Text>
+              <Text style={[S.amountValue, { color: C.gold }]}>−{order.restaurantPromoClientXof.toLocaleString()} FCFA</Text>
+            </View>
+          )}
+          {order.taxXof > 0 && (
+            <View style={S.amountRow}>
+              <Text style={S.amountLabel}>{tr('Taxe')}</Text>
+              <Text style={S.amountValue}>{order.taxXof.toLocaleString()} FCFA</Text>
+            </View>
+          )}
           {order.discountAmount > 0 && (
             <View style={S.amountRow}>
               <Text style={S.amountLabel}>{o.discount}</Text>
               <Text style={[S.amountValue, { color: C.gold }]}>−{order.discountAmount.toLocaleString()} FCFA</Text>
             </View>
           )}
+          {order.tipXof > 0 && (
+            <View style={S.amountRow}>
+              <Text style={S.amountLabel}>{tr('Pourboire pour le livreur')}</Text>
+              <Text style={S.amountValue}>{order.tipXof.toLocaleString()} FCFA</Text>
+            </View>
+          )}
           <View style={[S.amountRow, S.totalRow]}>
             <Text style={S.totalLabel}>{o.total}</Text>
-            <Text style={S.totalValue}>{(order.total ?? 0).toLocaleString()} FCFA</Text>
+            {/* Débité : total de la commande + pourboire. */}
+            <Text style={S.totalValue}>{paidAmount(order).toLocaleString()} FCFA</Text>
           </View>
         </View>
 

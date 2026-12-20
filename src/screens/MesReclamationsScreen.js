@@ -7,6 +7,7 @@ import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import { listMyDisputes, getDispute, DISPUTE_CATEGORIES, DISPUTE_STATUS_LABELS } from '../api/disputes';
 import { dateLocale, tr } from '../i18n/tr';
+import TopBar from '../components/TopBar';
 
 /**
  * Suivi des réclamations du client.
@@ -35,8 +36,6 @@ function formatDate(value) {
   });
 }
 
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function MesReclamationsScreen({ navigation }) {
   const C = useColors();
@@ -89,21 +88,13 @@ export default function MesReclamationsScreen({ navigation }) {
     }
   };
 
-  const topBar = (title, onBack) => (
-    <View style={S.topBar}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={onBack} style={S.backBtn}>
-        <Text style={S.backIcon}>←</Text>
-      </TouchableOpacity>
-      <Text style={S.topBarTitle}>{title}</Text>
-      <View style={{ width: 32 }} />
-    </View>
-  );
+  const topBar = (title, onBack) => <TopBar title={title} showBack onBackPress={onBack} />;
 
   // ---------- Détail ----------
   if (selected) {
     const color = statusColor(selected.status, C);
     return (
-      <View style={[S.container, { paddingTop: insets.top }]}>
+      <View style={S.container}>
         {topBar(cl.detailTitle, () => { setSelected(null); setDetailError(''); })}
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32, gap: 14 }}>
           <View style={S.card}>
@@ -188,6 +179,12 @@ export default function MesReclamationsScreen({ navigation }) {
           </Text>
         )}
 
+        {!!item.restaurantNote && !item.resolution && (
+          <View style={[S.resolutionBox, { borderLeftColor: color }]}>
+            <Text style={S.resolutionLabel}>{tr('Réponse du restaurant')}</Text>
+            <Text style={S.body} numberOfLines={3}>{item.restaurantNote}</Text>
+          </View>
+        )}
         {!!item.resolution && (
           <View style={[S.resolutionBox, { borderLeftColor: color }]}>
             <Text style={S.resolutionLabel}>{cl.supportReply}</Text>
@@ -218,7 +215,7 @@ export default function MesReclamationsScreen({ navigation }) {
   );
 
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
+    <View style={S.container}>
       {topBar(cl.title, () => navigation.goBack())}
       <FlatList
         data={disputes}

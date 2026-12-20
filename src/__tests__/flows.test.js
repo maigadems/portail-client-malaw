@@ -141,8 +141,8 @@ describe('Mes commandes (consultation principale)', () => {
     mockApi({ 'GET /orders': response(200, { items: [delivered], nextCursor: null }) });
     const navigation = await renderOrders();
 
-    expect(await screen.findByText('Chez Fatou')).toBeTruthy();
-    await fireEvent.press(screen.getByText(fr.orders.details));
+    // La ligne entière ouvre la commande (plus de bouton « Détails »).
+    await fireEvent.press(await screen.findByText('Chez Fatou'));
     expect(navigation.navigate).toHaveBeenCalledWith('DetailCommande', { orderId: 'o-delivered' });
   });
 
@@ -155,7 +155,7 @@ describe('Mes commandes (consultation principale)', () => {
     });
     const navigation = await renderOrders();
 
-    await fireEvent.press(await screen.findByText(fr.orders.details));
+    await fireEvent.press(await screen.findByText('Chez Fatou'));
     expect(navigation.navigate).toHaveBeenCalledWith('Suivi');
   });
 
@@ -168,7 +168,9 @@ describe('Mes commandes (consultation principale)', () => {
 
   it('affiche une erreur compréhensible et permet de réessayer', async () => {
     let calls = 0;
-    global.fetch = jest.fn(async () => {
+    global.fetch = jest.fn(async (url) => {
+      // Badge de la cloche : hors du scénario testé, il ne doit pas compter.
+      if (String(url).includes('/notifications/unread-count')) return response(200, { count: 0 });
       calls += 1;
       // Les 3 premiers essais (1 + 2 nouvelles tentatives) échouent.
       if (calls <= 3) throw new TypeError('Network request failed');

@@ -1,17 +1,26 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Image, Keyboard, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Image, Keyboard, ActivityIndicator, Platform, Animated, Easing, AccessibilityInfo } from 'react-native';
+import { takeSearchOrigin } from '../navigation/navTabStore';
+import { useKeyboard } from '../hooks/useKeyboard';
+import { useFavoriteDishes } from '../hooks/useFavoriteDishes';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang } from '../context/LanguageContext';
 import TopBar from '../components/TopBar';
+import { NAV_CLEARANCE } from '../components/BottomNavBar';
+import { useUnreadNotifications } from '../hooks/useUnreadNotifications';
 import ClosedOverlay from '../components/ClosedOverlay';
 import CoverImage from '../components/CoverImage';
-import { apiPublic } from '../api/client';
+import CategoryTiles from '../components/CategoryTiles';
+import { Alert } from '../components/AppAlert';
+import { favoriteIds, hasSession } from '../api/favorites';
 import {
   listRestaurantsNearby,
   listNearbyDishes,
+  mixDishes,
   toRestaurantCard,
   neighborhoodOf,
 } from '../api/restaurants';
@@ -30,15 +39,11 @@ const SEARCH_DEBOUNCE_MS = 400;
 // localement : le corpus ne se recharge que sur les filtres serveur.
 const MENU_FETCH_LIMIT = 12;
 
-// Ordre d'affichage des catégories de plats — mêmes valeurs que celles
-// saisissables par le restaurateur. Seules celles réellement présentes dans
-// les menus chargés sont proposées.
-const CATEGORIES = ['Plats', 'Fast-food', 'Grillades', 'Entrées', 'Desserts', 'Boissons'];
-
-export default function RechercheScreen({ navigation, initialQuery = '', initialCategory = null }) {
+export default function RechercheScreen({ navigation, initialQuery = '', initialSection = null, focusOnMount = false }) {
   const tr = useTr();
   const C = useColors();
   const { t } = useLang();
+  const unreadNotifs = useUnreadNotifications();
   const r = t.search;
   const [query, setQuery] = useState(initialQuery);
   // Terme réellement envoyé au serveur, en retard sur la frappe.
@@ -54,10 +59,6 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
   const [loadingPlats, setLoadingPlats] = useState(true);
   const [errorPlats, setErrorPlats] = useState(null);
 
-  // Cuisines réellement présentes en base (GET /categories) — remplace la
-  // liste figée de vignettes qui promettait des plats inexistants.
-  const [cuisines, setCuisines] = useState([]);
-  const [activeCuisine, setActiveCuisine] = useState(null);
   const [openOnly, setOpenOnly] = useState(false);
   // Incrémenté par « Réessayer » : relance les deux chargements sans
   // toucher aux filtres en cours.
@@ -69,24 +70,103 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
   const [recentSearches, setRecentSearches] = useState([]);
 
   // Identifiants stables ; libellés traduits à l'affichage
-  const [activeSection, setActiveSection] = useState('Tout');
+  // `initialSection` vient des « Tout voir » de l'accueil : l'onglet
+  // « Plats » ou « Restaurants » de « Découvrir » est déjà sélectionné.
+  const [activeSection, setActiveSection] = useState(initialSection ?? 'Tout');
   const sections = [
     { id: 'Tout', label: r.all },
     { id: 'Plats', label: r.dishes },
     { id: 'Restaurants', label: r.restaurants },
   ];
-  // Catégorie de plat sélectionnée (Plats, Fast-food, Desserts...) — null
-  // veut dire "toutes catégories". Indépendante de `query` : on peut
-  // combiner une catégorie et un mot-clé.
-  const [activeCategory, setActiveCategory] = useState(initialCategory);
+  // Spécialité sélectionnée dans la liste de catégories (Dibi, Thieb…) — null
+  // veut dire « toutes ». Filtre les plats par les spécialités de leur restaurant ;
+  // indépendante de `query` : on peut combiner une catégorie et un mot-clé.
+  const [activePostiche, setActivePostiche] = useState(null);
   const S = styles(C);
 
   const scrollRef = useRef(null);
-  const discoverY = useRef(0);
-  // Une catégorie initiale vient d'un raccourci Accueil ("Repas",
-  // "Fast-food"...) : le client veut voir directement les plats filtrés, pas
-  // remonter depuis le haut de l'écran Recherche.
-  const pendingScrollToDiscover = useRef(!!initialCategory);
+  const searchInputRef = useRef(null);
+  const keyboard = useKeyboard();
+  const dishFavs = useFavoriteDishes(navigation);
+  // Mode « favoris » : toute la page se limite à mes restaurants et mes plats
+  // favoris (résultats, catégories proposées, listes).
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favRestoIds, setFavRestoIds] = useState(new Set());
+  const loadFavRestaurants = useCallback(async () => {
+    try {
+      if (!(await hasSession())) { setFavRestoIds(new Set()); return; }
+      setFavRestoIds(await favoriteIds());
+    } catch {
+      // Sans réponse, le mode favoris montre simplement une liste vide.
+    }
+  }, []);
+  useFocusEffect(useCallback(() => { void loadFavRestaurants(); }, [loadFavRestaurants]));
+
+  const toggleFavoritesOnly = async () => {
+    if (!favoritesOnly && !(await hasSession())) {
+      Alert.alert(
+        tr('Favoris'),
+        tr('Connectez-vous pour enregistrer vos restaurants préférés.'),
+        [{ text: tr('Plus tard'), style: 'cancel' }, { text: tr('Se connecter'), onPress: () => navigation.navigate('Connexion') }],
+      );
+      return;
+    }
+    setFavoritesOnly((v) => !v);
+  };
+  // Arrivée depuis le faux champ de l'accueil : la barre part de l'endroit où
+  // se trouvait ce champ et remonte à sa place, pendant que le reste de la
+  // page apparaît en fondu. Le clavier s'ouvre à la fin du mouvement (sur
+  // Android, un focus donné pendant l'affichage de l'écran est perdu, et un
+  // clavier qui monte pendant le glissement le fait saccader).
+  const [origin] = useState(() => (focusOnMount ? takeSearchOrigin() : null));
+  const [barShift] = useState(() => new Animated.Value(0));
+  const [reveal] = useState(() => new Animated.Value(focusOnMount ? 0 : 1));
+  const searchBarRef = useRef(null);
+  const animated = useRef(false);
+  const playEntrance = () => {
+    if (!focusOnMount || animated.current) return;
+    animated.current = true;
+    const focus = () => searchInputRef.current?.focus();
+    const run = (shift, reduce) => {
+      if (reduce) {
+        barShift.setValue(0);
+        reveal.setValue(1);
+        setTimeout(focus, 300);
+        return;
+      }
+      barShift.setValue(shift);
+      Animated.parallel([
+        Animated.timing(barShift, { toValue: 0, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(reveal, { toValue: 1, duration: 320, delay: 60, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      ]).start(() => setTimeout(focus, 30));
+    };
+    AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        const bar = searchBarRef.current;
+        if (origin == null || !bar?.measureInWindow) {
+          run(0, reduce);
+          return;
+        }
+        bar.measureInWindow((_x, y) => run(origin - y, reduce));
+      });
+  };
+  const discoverY = useRef(null);
+  const restY = useRef(null);
+  const revealStyle = {
+    opacity: reveal,
+    transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
+  };
+  // Une section initiale vient des « Tout voir » de l'accueil : le client veut
+  // voir directement la liste, pas remonter depuis le haut de l'écran.
+  const pendingScrollToDiscover = useRef(!!initialSection);
+  // Les deux mesures (bloc du bas, puis « Découvrir » dedans) arrivent dans
+  // un ordre quelconque : on ne défile qu'une fois les deux connues.
+  const scrollToDiscoverIfPending = () => {
+    if (!pendingScrollToDiscover.current || restY.current == null || discoverY.current == null) return;
+    pendingScrollToDiscover.current = false;
+    scrollRef.current?.scrollTo({ y: restY.current + discoverY.current, animated: true });
+  };
 
   useEffect(() => {
     AsyncStorage.getItem(RECENT_SEARCHES_KEY).then((raw) => {
@@ -104,23 +184,23 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
     });
   };
 
+  // Une recherche est retenue dès que le clavier se ferme dessus (bouton
+  // « descendre », retour Android…), pas seulement sur « Rechercher » : la
+  // plupart des clients tapent un mot, regardent la liste, puis ferment.
+  const keyboardWasVisible = useRef(false);
+  useEffect(() => {
+    if (keyboardWasVisible.current && !keyboard.visible && query.trim().length >= 2) {
+      saveRecentSearch(query);
+    }
+    keyboardWasVisible.current = keyboard.visible;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyboard.visible]);
+
   // Anti-rebond de la frappe.
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(id);
   }, [query]);
-
-  // Cuisines proposées en filtre, lues en base.
-  useEffect(() => {
-    let active = true;
-    apiPublic('/categories')
-      .then((d) => { if (active) setCuisines(d?.items ?? []); })
-      .catch(() => {
-        // Les cuisines ne sont qu'un raccourci : leur absence ne doit pas
-        // empêcher de chercher.
-      });
-    return () => { active = false; };
-  }, []);
 
   /**
    * Recherche serveur : `q` porte sur le nom ET la description des
@@ -133,7 +213,6 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
     setErrorRestaurants(null);
     listRestaurantsNearby({
       ...(debouncedQuery ? { q: debouncedQuery } : {}),
-      ...(activeCuisine ? { cuisine: activeCuisine } : {}),
       ...(openOnly ? { openOnly: true } : {}),
     })
       .then(({ items }) => {
@@ -149,7 +228,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
       .catch((e) => { if (active) setErrorRestaurants(e?.message ?? tr('Recherche impossible.')); })
       .finally(() => { if (active) setLoadingRestaurants(false); });
     return () => { active = false; };
-  }, [debouncedQuery, activeCuisine, openOnly, reloadKey]);
+  }, [debouncedQuery, openOnly, reloadKey]);
 
   /**
    * Corpus de plats : menus des restaurants proches.
@@ -166,7 +245,6 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
     (async () => {
       try {
         const dishes = await listNearbyDishes({
-          ...(activeCuisine ? { cuisine: activeCuisine } : {}),
           ...(openOnly ? { openOnly: true } : {}),
           restaurants: MENU_FETCH_LIMIT,
         });
@@ -179,37 +257,44 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
       }
     })();
     return () => { active = false; };
-  }, [activeCuisine, openOnly, reloadKey]);
+  }, [openOnly, reloadKey]);
 
   useEffect(() => { setQuery(initialQuery); }, [initialQuery]);
-  useEffect(() => {
-    setActiveCategory(initialCategory);
-    if (initialCategory) {
-      setActiveSection('Plats');
-      pendingScrollToDiscover.current = true;
-      scrollRef.current?.scrollTo({ y: discoverY.current, animated: true });
-    }
-  }, [initialCategory]);
-
-  // Catégories réellement présentes dans les plats chargés, dans l'ordre de
-  // CATEGORIES : une catégorie sans plat ne s'affiche pas.
-  const availableCategories = useMemo(() => {
-    const used = new Set(plats.map((p) => p.cat).filter(Boolean));
-    const ordered = CATEGORIES.filter((c) => used.has(c));
-    const extra = [...used].filter((c) => !CATEGORIES.includes(c)).sort();
-    return [...ordered, ...extra];
-  }, [plats]);
 
   // Filtrage local des plats : complément du `q` serveur, qui ne couvre que
   // les restaurants.
   const q = debouncedQuery.toLowerCase();
-  const filteredPlats = plats
-    .filter((p) => !activeCategory || p.cat === activeCategory)
-    .filter((p) => !q || (
-      p.name.toLowerCase().includes(q)
-      || p.restaurant?.toLowerCase().includes(q)
-      || p.desc?.toLowerCase().includes(q)
-    ));
+  const matchesQuery = (p) => !q || (
+    p.name.toLowerCase().includes(q)
+    || p.restaurant?.toLowerCase().includes(q)
+    || p.desc?.toLowerCase().includes(q)
+  );
+  // Seules les catégories qui contiennent au moins un plat correspondant
+  // (au mot-clé saisi) sont proposées : une tuile qui mène à une liste vide
+  // n'a aucune utilité.
+  // Mode favoris : mes plats favoris ET tous les plats de mes restaurants
+  // favoris ; seules leurs catégories sont proposées.
+  const basePlats = favoritesOnly
+    ? plats.filter((p) => dishFavs.ids.has(p.id) || favRestoIds.has(p.resto?.id))
+    : plats;
+  const baseRestaurants = favoritesOnly ? restaurants.filter((x) => favRestoIds.has(x.id)) : restaurants;
+  const categoriesWithDishes = [...new Set(
+    basePlats.filter(matchesQuery).flatMap((p) => p.postiches ?? []),
+  )];
+  // Une catégorie choisie qui n'a plus de plat (le mot-clé a changé) se retire.
+  useEffect(() => {
+    if (activePostiche && !categoriesWithDishes.includes(activePostiche)) setActivePostiche(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoriesWithDishes.join('|')]);
+
+  // Plats de repas d'abord (thieb, burgers, sandwichs…), mélangés entre les
+  // restaurants les plus proches ; puis le reste, mélangé de la même façon.
+  const filteredPlats = mixDishes(
+    basePlats
+      // Catégories du plat lui-même (un plat peut en avoir plusieurs).
+      .filter((p) => !activePostiche || p.postiches?.includes(activePostiche))
+      .filter(matchesQuery),
+  );
 
   const searchFor = (term) => {
     setQuery(term);
@@ -220,29 +305,43 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
 
   return (
     <View style={S.container}>
-      <TopBar title={r.title} onCartPress={() => navigation.navigate('Panier')} />
+      <TopBar title={r.title} onBellPress={() => navigation.navigate('Notifications')} unreadCount={unreadNotifs} onCartPress={() => navigation.navigate('Panier')} />
 
-      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+      {/* `handled` : toucher un résultat marche clavier ouvert, au lieu de
+          devoir d'abord fermer le clavier ; le faire défiler le referme. */}
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={{ paddingBottom: NAV_CLEARANCE }}
+      >
 
         <View style={S.searchSection}>
-          <View style={S.searchBar}>
+          <Animated.View
+            ref={searchBarRef}
+            style={[S.searchBar, { transform: [{ translateY: barShift }] }]}
+            onLayout={playEntrance}
+          >
             <Ionicons name="search-outline" size={18} color={C.placeholder} />
             <TextInput
+              ref={searchInputRef}
               style={S.searchInput}
-              placeholder={r.placeholder}
+              placeholder={tr('Plat, restaurant, quartier…')}
               placeholderTextColor={C.placeholder}
               value={query}
               onChangeText={setQuery}
               returnKeyType="search"
               onSubmitEditing={() => { saveRecentSearch(query); Keyboard.dismiss(); }}
+              onEndEditing={() => saveRecentSearch(query)}
             />
             {/* Le chargement se lit dans la barre elle-même : la recherche
                 part sans qu'on valide, il faut voir qu'elle travaille. */}
             {loadingRestaurants && query.length > 0 && <ActivityIndicator size="small" color={C.darkGreen} />}
             {query.length > 0 && <TouchableOpacity onPress={() => setQuery('')}><Ionicons name="close-circle" size={18} color={C.placeholder} /></TouchableOpacity>}
-          </View>
+          </Animated.View>
 
-          <View style={S.filtersRow}>
+          <Animated.View style={[S.filtersRow, revealStyle]}>
             <TouchableOpacity
               style={[S.filterChip, openOnly && S.filterChipActive]}
               onPress={() => setOpenOnly((v) => !v)}
@@ -250,60 +349,49 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
               <Ionicons name="time-outline" size={13} color={openOnly ? '#FFFFFF' : C.charcoal} />
               <Text style={[S.filterChipText, openOnly && S.filterChipTextActive]}>{tr('Ouverts')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={S.filterChip} onPress={() => navigation.navigate('Favoris')}>
-              <Ionicons name="heart-outline" size={13} color={C.charcoal} />
-              <Text style={S.filterChipText}>{tr('Favoris')}</Text>
+            {/* Limite toute la page à mes favoris (restaurants et plats). */}
+            <TouchableOpacity
+              style={[S.filterChip, favoritesOnly && S.filterChipActive]}
+              onPress={toggleFavoritesOnly}
+              accessibilityRole="button"
+              accessibilityState={{ selected: favoritesOnly }}
+            >
+              <Ionicons name={favoritesOnly ? 'heart' : 'heart-outline'} size={13} color={favoritesOnly ? '#FFFFFF' : C.charcoal} />
+              <Text style={[S.filterChipText, favoritesOnly && S.filterChipTextActive]}>{tr('Favoris')}</Text>
             </TouchableOpacity>
-          </View>
+          </Animated.View>
         </View>
 
+        {/* Reste de la page : apparaît en fondu derrière la barre qui remonte.
+            `restY` situe ce bloc dans la page pour le défilement vers
+            « Découvrir » (les positions mesurées dedans lui sont relatives). */}
+        <Animated.View
+          style={revealStyle}
+          onLayout={(e) => {
+            restY.current = e.nativeEvent.layout.y;
+            scrollToDiscoverIfPending();
+          }}
+        >
         {/* Raccourcis masqués dès qu'une recherche est en cours : ils n'ont
             plus de sens une fois que le client tape un mot-clé précis, et
             reviennent dès que la barre est vidée. */}
-        {!query && (
+        {!query && !favoritesOnly && (
           <>
             {recentSearches.length > 0 && (
               <View style={S.section}>
                 <Text style={S.sectionTitle}>{r.recent}</Text>
-                <View style={S.tagsRow}>
+                <View>
                   {recentSearches.map((s) => (
-                    <TouchableOpacity key={s} style={S.recentTag} onPress={() => searchFor(s)}>
-                      <Ionicons name="time-outline" size={13} color={C.placeholder} />
-                      <Text style={S.recentTagText}>{s}</Text>
+                    <TouchableOpacity key={s} style={S.recentRow} onPress={() => searchFor(s)} accessibilityRole="button">
+                      <Ionicons name="time-outline" size={18} color={C.placeholder} />
+                      <Text style={S.recentRowText} numberOfLines={1}>{s}</Text>
+                      <Ionicons name="chevron-forward" size={16} color={C.placeholder} />
                     </TouchableOpacity>
                   ))}
                 </View>
               </View>
             )}
 
-            {/* Cuisines lues en base : chaque choix est un filtre `cuisine`
-                envoyé au serveur, donc un résultat garanti non vide. */}
-            {cuisines.length > 0 && (
-              <View style={S.section}>
-                <View style={S.sectionHeaderRow}>
-                  <View>
-                    <Text style={S.sectionTitle}>{r.popularCuisines}</Text>
-                    <Text style={S.sectionSubtitle}>{r.inDakar}</Text>
-                  </View>
-                  {activeCuisine && (
-                    <TouchableOpacity onPress={() => setActiveCuisine(null)}>
-                      <Text style={S.seeAllText}>{r.all}</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-                <View style={S.tagsRow}>
-                  {cuisines.map((cui) => (
-                    <TouchableOpacity
-                      key={cui}
-                      style={[S.cuisineChip, activeCuisine === cui && S.cuisineChipActive]}
-                      onPress={() => setActiveCuisine((prev) => (prev === cui ? null : cui))}
-                    >
-                      <Text style={[S.cuisineChipText, activeCuisine === cui && S.cuisineChipTextActive]}>{cui}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            )}
           </>
         )}
 
@@ -311,10 +399,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
           style={S.section}
           onLayout={(e) => {
             discoverY.current = e.nativeEvent.layout.y;
-            if (pendingScrollToDiscover.current) {
-              pendingScrollToDiscover.current = false;
-              scrollRef.current?.scrollTo({ y: discoverY.current, animated: true });
-            }
+            scrollToDiscoverIfPending();
           }}
         >
           <Text style={S.sectionTitle}>{r.discover}</Text>
@@ -329,20 +414,8 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
           {(activeSection === 'Tout' || activeSection === 'Plats') && (
             <View style={S.subSection}>
               {activeSection === 'Tout' && <Text style={S.subSectionTitle}>{r.dishes}</Text>}
-              {/* Filtre par catégorie — catégories détectées dans les plats
-                  réellement chargés. */}
-              {availableCategories.length > 0 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={S.categoryRow}>
-                  <TouchableOpacity style={[S.categoryChip, !activeCategory && S.categoryChipActive]} onPress={() => setActiveCategory(null)}>
-                    <Text style={[S.categoryChipText, !activeCategory && S.categoryChipTextActive]}>{r.all}</Text>
-                  </TouchableOpacity>
-                  {availableCategories.map((cat) => (
-                    <TouchableOpacity key={cat} style={[S.categoryChip, activeCategory === cat && S.categoryChipActive]} onPress={() => setActiveCategory(cat)}>
-                      <Text style={[S.categoryChipText, activeCategory === cat && S.categoryChipTextActive]}>{cat}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              )}
+              {/* Liste horizontale des catégories : filtre les plats par spécialité. */}
+              <CategoryTiles active={activePostiche} onSelect={setActivePostiche} only={categoriesWithDishes} style={S.categoryTiles} />
 
               {loadingPlats && plats.length === 0 && (
                 <View style={S.stateBox}>
@@ -360,7 +433,11 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
                 </View>
               )}
               {!loadingPlats && !errorPlats && filteredPlats.length === 0 && (
-                <Text style={S.emptyText}>{r.noResults}</Text>
+                <Text style={S.emptyText}>
+                  {favoritesOnly && dishFavs.ids.size === 0
+                    ? tr('Aucun favori pour le moment. Touchez le cœur d’un restaurant ou d’un plat pour le retrouver ici.')
+                    : r.noResults}
+                </Text>
               )}
 
               {filteredPlats.map((plat) => {
@@ -377,6 +454,20 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
                         ? <Image source={plat.image} style={S.platImage} resizeMode="cover" />
                         : <View style={S.platImagePlaceholder}><Text style={S.platEmoji}>{plat.emoji}</Text></View>}
                       {platFerme && <ClosedOverlay compact />}
+                      <TouchableOpacity
+                        style={S.platHeartBtn}
+                        onPress={() => dishFavs.toggle(plat)}
+                        disabled={dishFavs.pending.includes(plat.id)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={dishFavs.ids.has(plat.id) ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
+                      >
+                        <Ionicons
+                          name={dishFavs.ids.has(plat.id) ? 'heart' : 'heart-outline'}
+                          size={14}
+                          color={dishFavs.ids.has(plat.id) ? C.favorite : C.charcoal}
+                        />
+                      </TouchableOpacity>
                     </View>
                     <View style={[S.platInfo, platFerme && S.cardInfoClosed]}>
                       <Text style={S.platName}>{plat.name}</Text>
@@ -402,7 +493,7 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
             <View style={S.subSection}>
               {activeSection === 'Tout' && <Text style={S.subSectionTitle}>{r.restaurants}</Text>}
 
-              {loadingRestaurants && restaurants.length === 0 && (
+              {loadingRestaurants && baseRestaurants.length === 0 && (
                 <View style={S.stateBox}>
                   <ActivityIndicator color={C.darkGreen} />
                   <Text style={S.stateText}>{tr('Recherche en cours…')}</Text>
@@ -417,11 +508,11 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
                   </TouchableOpacity>
                 </View>
               )}
-              {!loadingRestaurants && !errorRestaurants && restaurants.length === 0 && (
-                <Text style={S.emptyText}>{r.noResults}</Text>
+              {!loadingRestaurants && !errorRestaurants && baseRestaurants.length === 0 && (
+                <Text style={S.emptyText}>{favoritesOnly ? tr('Aucun restaurant favori.') : r.noResults}</Text>
               )}
 
-              {restaurants.map((resto) => (
+              {baseRestaurants.map((resto) => (
                 <TouchableOpacity key={resto.id} style={S.restaurantCard} onPress={() => { saveRecentSearch(query); navigation.navigate('DetailRestaurant', { restaurant: resto }); }}>
                   <View style={S.restaurantImageBox}>
                     <CoverImage source={resto.image} iconSize={36} />
@@ -431,8 +522,12 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
                     <Text style={S.cardName}>{resto.name}</Text>
                     <Text style={S.cardSub}>{resto.cuisine}</Text>
                     <View style={S.cardMeta}>
-                      <Ionicons name="time-outline" size={13} color={C.charcoal} />
+                      {/* Préparation, puis livraison estimée (moto). */}
+                      <Ionicons name="restaurant-outline" size={13} color={C.charcoal} />
                       <Text style={S.metaText}>{resto.time}</Text>
+                      <View style={S.metaDot} />
+                      <Ionicons name="bicycle-outline" size={14} color={C.charcoal} />
+                      <Text style={S.metaText}>{resto.eta}</Text>
                       {/* Quartier : affiché uniquement quand il a pu être résolu. */}
                       {neighborhoods[resto.id] && (
                         <>
@@ -441,10 +536,6 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
                           <Text style={S.metaText}>{neighborhoods[resto.id]}</Text>
                         </>
                       )}
-                      <View style={S.metaDot} />
-                      <Text style={[S.metaText, { color: C.darkGreen }]}>
-                        {resto.deliveryFee > 0 ? `${resto.deliveryFee.toLocaleString()} FCFA` : r.freeDelivery}
-                      </Text>
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -452,22 +543,45 @@ export default function RechercheScreen({ navigation, initialQuery = '', initial
             </View>
           )}
         </View>
+        </Animated.View>
       </ScrollView>
+
+      {/* Bouton « descendre le clavier » : on continue de naviguer sans
+          devoir chercher la touche de retour. Sur iOS la vue ne rétrécit pas
+          avec le clavier, on remonte donc le bouton de sa hauteur. */}
+      {keyboard.visible ? (
+        <TouchableOpacity
+          style={[S.dismissKeyboardBtn, { bottom: 12 + (Platform.OS === 'ios' ? keyboard.height : 0) }]}
+          onPress={() => Keyboard.dismiss()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('Masquer le clavier')}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        >
+          <Ionicons name="chevron-down" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
 
 const styles = (C) => StyleSheet.create({
   container: { flex: 1, backgroundColor: C.cream },
+  categoryTiles: { marginHorizontal: -24 },
+  platHeartBtn: { position: 'absolute', top: 6, left: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.9)', justifyContent: 'center', alignItems: 'center' },
+  dismissKeyboardBtn: { position: 'absolute', right: 16, width: 48, height: 48, borderRadius: 24, backgroundColor: C.darkGreen, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 6 },
   searchSection: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 8 },
-  searchBar: { height: 56, backgroundColor: C.mediumGray, borderRadius: 16, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 },
-  searchInput: { flex: 1, fontSize: 16, fontFamily: Fonts.manrope.regular, color: C.charcoal },
+  // Même champ que le faux champ de l'accueil (hauteur, fond, bordure,
+  // icône, police) : il remonte d'une page à l'autre sans changer d'aspect.
+  searchBar: { height: 52, backgroundColor: C.white, borderWidth: 1, borderColor: C.border, borderRadius: 16, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10, zIndex: 2 },
+  searchInput: { flex: 1, fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.charcoal, paddingVertical: 0 },
   section: { paddingHorizontal: 24, marginTop: 28, gap: 14 },
   sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   sectionTitle: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
   sectionSubtitle: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder, marginTop: 2 },
   seeAllText: { fontSize: 14, fontFamily: Fonts.manrope.bold, color: C.gold },
   tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
+  recentRowText: { flex: 1, fontSize: 15, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
   recentTag: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.lightGray, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 },
   recentTagText: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
   fillImage: { width: '100%', height: '100%' },

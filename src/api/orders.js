@@ -27,12 +27,19 @@ import { api } from './client';
  */
 export async function createOrder(cart, idempotencyKey) {
   const notes = buildNotes(cart);
+  const base = cartPayload(cart);
+  // Total annoncé au client : le serveur refuse (409 PRICE_CHANGED) s'il ne
+  // retrouve pas le même montant, plutôt que de débiter autre chose. Sans
+  // devis à jour (hors ligne au moment du récap), on le redemande ici.
+  const expectedTotal =
+    typeof cart.quotedTotal === 'number' ? cart.quotedTotal : (await quoteOrder(base)).total;
   const payload = {
-    restaurantId: cart.restaurant.id,
-    deliveryAddressId: cart.address.id,
+    ...base,
     paymentMethod: cart.payment.api,
-    items: cart.items.map((i) => ({ menuItemId: i.id, quantity: i.qty })),
     ...(notes ? { notes } : {}),
+    // Pourboire du livreur : hors total (expectedTotal), débité en plus.
+    ...(cart.tip > 0 ? { tipXof: cart.tip } : {}),
+    expectedTotal,
   };
 
   return api('/orders', {
@@ -42,9 +49,64 @@ export async function createOrder(cart, idempotencyKey) {
   });
 }
 
+/** Panier tel que le serveur le chiffre (POST /orders/quote et POST /orders). */
+export function cartPayload(cart) {
+  return {
+    restaurantId: cart.restaurant.id,
+    deliveryAddressId: cart.address.id,
+    items: cart.items.map((i) => ({ menuItemId: i.id, quantity: i.qty })),
+    // Le serveur revalide le code et recalcule la remise : l'app n'impose rien.
+    ...(cart.coupon?.code ? { couponCode: cart.coupon.code } : {}),
+  };
+}
+
+/**
+ * Devis du serveur pour un panier : exactement ce que POST /orders facturera.
+ *
+ * @returns {Promise<{
+ *   pricingVersion: number,
+ *   lines: { menuItemId: string, name: string, quantity: number, unitPrice: number, subtotal: number }[],
+ *   itemsTotal: number, serviceFee: number, serviceFeePct: number|null,
+ *   deliveryFee: number, distanceKm: number, distanceSource: 'route'|'estimate',
+ *   tax: number, discountAmount: number, couponCode: string|null,
+ *   couponError: { code: string, message: string, minOrder?: number }|null,
+ *   pricingNotice: string|null, total: number,
+ *   tip?: number, amountToPay?: number, sameZone?: boolean,
+ * }>}
+ */
+export function quoteOrder(payload) {
+  return api('/orders/quote', { method: 'POST', body: payload });
+}
+
+/**
+ * Vérifie un code promo sur le sous-total des plats (aperçu, rien n'est
+ * consommé). Renvoie `{ code, discountAmount, itemsTotal }`.
+ */
+export async function validateCoupon(code, itemsTotal) {
+  const res = await api('/coupons/validate', {
+    method: 'POST',
+    body: { code: String(code).trim(), itemsTotal },
+  });
+  return { code: res.code, discountAmount: res.discountAmount ?? 0, itemsTotal };
+}
+
 /** Clé d'idempotence, à créer une fois par intention de commande. */
 export function newIdempotencyKey() {
   return `idem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Frais de livraison d'un restaurant vers une adresse du client : ce que
+ * POST /orders facturera. Calculé par le serveur d'après la distance ROUTIÈRE
+ * restaurant → adresse (itinéraire, estimée si le service de cartes est
+ * indisponible) : 1 000 FCFA jusqu'à 6 km, +500 FCFA par tranche de 4 km
+ * entamée.
+ *
+ * @returns {Promise<{ distanceKm: number, distanceSource: 'route'|'estimate', deliveryFee: number }>}
+ */
+export function getDeliveryQuote(restaurantId, deliveryAddressId) {
+  const qs = new URLSearchParams({ restaurantId, deliveryAddressId });
+  return api(`/orders/delivery-quote?${qs}`);
 }
 
 export function getOrder(id) {

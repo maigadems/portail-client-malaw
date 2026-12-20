@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import TopBar from '../components/TopBar';
 import {
   View,
   Text,
@@ -8,7 +9,6 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Fonts } from '../constants/theme';
@@ -22,11 +22,12 @@ import {
   markRead,
   markAllRead,
   removeNotification,
+  clearNotifications,
 } from '../api/notifications';
 import { getOrder } from '../api/orders';
 import { isOrderTrackable } from '../api/tracking';
 import { Alert } from '../components/AppAlert';
-import { dateLocale, tr } from '../i18n/tr';
+import { dateLocale } from '../i18n/tr';
 
 /** Fil de notifications in-app. */
 
@@ -37,6 +38,9 @@ const FILTERS = [
   { id: 'commandes', key: 'filterOrders' },
   { id: 'infos', key: 'filterInfos' },
 ];
+
+/** Action destructive : le thème n'a pas de rouge dédié. */
+const DANGER = '#B3261E';
 
 const FAMILY_ICONS = {
   commandes: 'cube-outline',
@@ -57,13 +61,10 @@ function relativeDate(iso, n) {
   return new Date(at).toLocaleDateString(dateLocale());
 }
 
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function NotificationsScreen({ navigation }) {
   const C = useColors();
   const S = styles(C);
-  const insets = useSafeAreaInsets();
   const cart = useCart();
   const { t } = useLang();
   const T = t.notifications;
@@ -146,6 +147,30 @@ export default function NotificationsScreen({ navigation }) {
     ]);
   };
 
+  const handleClearAll = () => {
+    if (busy || items.length === 0) return;
+    Alert.alert(T.clearTitle, T.clearMsg, [
+      { text: T.cancel, style: 'cancel' },
+      {
+        text: T.clear,
+        style: 'destructive',
+        onPress: async () => {
+          setBusy(true);
+          const previous = items;
+          setItems([]);
+          try {
+            await clearNotifications();
+          } catch (e) {
+            setItems(previous);
+            Alert.alert(T.errorTitle, e.message);
+          } finally {
+            setBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
   /**
    * Ouvre l'écran désigné par `data`. Une commande encore en cours part sur
    * le suivi — on repeuple `lastOrder`, seule source de SuiviScreen, sinon
@@ -155,6 +180,11 @@ export default function NotificationsScreen({ navigation }) {
   const openTarget = async (item) => {
     const orderId = item.data?.orderId;
     if (!orderId) return;
+    // Invitation à évaluer : direct sur l'écran d'évaluation.
+    if (item.type === 'review_request' || item.data?.action === 'review') {
+      navigation.navigate('Evaluation', { orderId });
+      return;
+    }
     try {
       const order = await getOrder(orderId);
       if (isOrderTrackable(order)) {
@@ -230,14 +260,8 @@ export default function NotificationsScreen({ navigation }) {
   };
 
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
-          <Text style={S.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>{T.title}</Text>
-        <View style={{ width: 32 }} />
-      </View>
+    <View style={S.container}>
+      <TopBar title={T.title} showBack onBackPress={() => navigation.goBack()} />
 
       <View style={S.filterRow}>
         {FILTERS.map((f) => (
@@ -251,11 +275,29 @@ export default function NotificationsScreen({ navigation }) {
         ))}
       </View>
 
-      {unread > 0 && (
-        <TouchableOpacity style={S.markAllBtn} onPress={handleMarkAll} disabled={busy}>
-          <Ionicons name="checkmark-done-outline" size={16} color={C.darkGreen} />
-          <Text style={S.markAllText}>{T.markAll}</Text>
-        </TouchableOpacity>
+      {items.length > 0 && !loading && (
+        <View style={S.actionsRow}>
+          <TouchableOpacity
+            style={S.actionBtn}
+            onPress={handleClearAll}
+            disabled={busy}
+            accessibilityRole="button"
+          >
+            <Ionicons name="trash-outline" size={16} color={DANGER} />
+            <Text style={[S.markAllText, { color: DANGER }]}>{T.clearAll}</Text>
+          </TouchableOpacity>
+          {unread > 0 && (
+            <TouchableOpacity
+              style={S.actionBtn}
+              onPress={handleMarkAll}
+              disabled={busy}
+              accessibilityRole="button"
+            >
+              <Ionicons name="checkmark-done-outline" size={16} color={C.darkGreen} />
+              <Text style={S.markAllText}>{T.markAll}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       )}
 
       {loading ? (
@@ -307,7 +349,8 @@ const styles = (C) => StyleSheet.create({
   chipActive: { borderColor: C.darkGreen, backgroundColor: C.darkGreen },
   chipText: { fontSize: 11, fontFamily: Fonts.manrope.semiBold, color: C.darkGray },
   chipTextActive: { color: C.white, fontFamily: Fonts.manrope.bold },
-  markAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', paddingHorizontal: 22, paddingBottom: 10 },
+  actionsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 22, paddingBottom: 10 },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
   markAllText: { fontSize: 12, fontFamily: Fonts.manrope.bold, color: C.darkGreen },
   card: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: C.white, borderRadius: 16, padding: 14, marginBottom: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
   cardUnread: { borderLeftWidth: 4, borderLeftColor: C.gold },

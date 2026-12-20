@@ -12,12 +12,14 @@ import { api } from './client';
  * à masquer le bouton « Évaluer ». Le 409 reste traité comme un cas normal :
  * deux appareils peuvent évaluer la même commande en même temps.
  */
-export function submitReview(orderId, { restaurantRating, restaurantComment, courierRating, courierComment }) {
+export function submitReview(orderId, { restaurantRating, restaurantComment, dishRatings, courierRating, courierComment }) {
   return api(`/orders/${encodeURIComponent(orderId)}/review`, {
     method: 'POST',
     body: {
       restaurantRating,
       ...(restaurantComment ? { restaurantComment } : {}),
+      // Une note par plat : [{ menuItemId, rating }]. Seuls les plats notés partent.
+      ...(dishRatings?.length ? { dishRatings } : {}),
       ...(courierRating ? { courierRating } : {}),
       ...(courierComment ? { courierComment } : {}),
     },

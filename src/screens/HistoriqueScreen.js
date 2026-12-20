@@ -1,15 +1,34 @@
-import React, { useState, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, FlatList, TouchableOpacity, ActivityIndicator, Image, RefreshControl } from 'react-native';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  SectionList,
+  TouchableOpacity,
+  ActivityIndicator,
+  Image,
+  RefreshControl,
+  TextInput,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import TopBar from '../components/TopBar';
+import { useUnreadNotifications } from '../hooks/useUnreadNotifications';
 import { useFocusEffect } from '@react-navigation/native';
 import { Fonts } from '../constants/theme';
 import { useColors } from '../context/ThemeContext';
 import { useLang, useTr } from '../context/LanguageContext';
-import TopBar from '../components/TopBar';
+import { NAV_CLEARANCE } from '../components/BottomNavBar';
 import { listMyOrders } from '../api/orders';
+import { paidAmount } from '../api/paidAmount';
 import { orderDisplayStatus, isOrderTrackable } from '../api/tracking';
-import { imageSource, getRestaurant, toRestaurantCard, toMenuItemCard } from '../api/restaurants';
+import { imageSource } from '../api/restaurants';
+import {
+  groupOrdersByMonth,
+  matchesOrderSearch,
+  orderItemCount,
+} from '../api/orderHistory';
+import { paymentLabelFor } from '../constants/payments';
 import { useCart } from '../context/CartContext';
-import { Alert } from '../components/AppAlert';
 import { dateLocale } from '../i18n/tr';
 
 // Le serveur pagine par curseur. Tant que l'app ignorait `nextCursor`, tout
@@ -17,34 +36,34 @@ import { dateLocale } from '../i18n/tr';
 // aucun signe visible.
 const PAGE_SIZE = 20;
 
+const formatXof = (n) => `${(n ?? 0).toLocaleString('fr-FR')} FCFA`;
+const formatShort = (n) => `${(n ?? 0).toLocaleString('fr-FR')} F`;
+
+/**
+ * Page « Historique » (onglet Commandes) : commandes groupées par mois, avec
+ * recherche et filtres Toutes / Livrées / Annulées. « Recommander » a quitté
+ * la liste pour la fiche détail (voir hooks/useReorder.js).
+ */
 export default function CommandesScreen({ navigation }) {
   const C = useColors();
+  const S = useMemo(() => styles(C), [C]);
+  const unreadNotifs = useUnreadNotifications();
   const { t } = useLang();
   const tr = useTr();
   const o = t.orders;
   const cart = useCart();
-  // `addItem` lit `items`/`restaurant` depuis la fermeture de son rendu :
-  // pour enchaîner plusieurs ajouts il faut relire le contexte après chaque
-  // re-rendu, d'où cette référence tenue à jour à chaque passage.
-  const cartRef = useRef(cart);
-  cartRef.current = cart;
 
-  const [activeFilter, setActiveFilter] = useState('Tous');
+  const [activeFilter, setActiveFilter] = useState('all');
+  const [query, setQuery] = useState('');
   const [orders, setOrders] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
-  const [reorderingId, setReorderingId] = useState(null);
   // Un seul appel réseau en vol : `onEndReached` se déclenche plusieurs fois
   // de suite pendant un même geste de défilement.
   const busy = useRef(false);
-
-  // Statuts d'affichage regroupés depuis les 7 valeurs OrderStatus du
-  // backend (voir src/api/tracking.js) : seul DELIVERED est "Livré", tout
-  // ce qui n'est ni livré ni annulé reste "En cours".
-  const statusLabels = { pending: o.status.pending, delivered: o.status.delivered, cancelled: o.status.cancelled, expired: o.status.expired };
 
   const loadFirstPage = useCallback(async ({ refresh = false } = {}) => {
     if (busy.current) return;
@@ -89,18 +108,44 @@ export default function CommandesScreen({ navigation }) {
   // changement de statut, etc.) plutôt qu'une seule fois au montage.
   useFocusEffect(useCallback(() => { loadFirstPage(); }, [loadFirstPage]));
 
+  // « En cours » n'apparaît que s'il y a une commande active : la maquette
+  // s'en tient à Toutes / Livrées / Annulées, mais une commande en cours doit
+  // rester trouvable d'un geste.
+  const hasPending = orders.some((x) => orderDisplayStatus(x) === 'pending');
   const filters = [
-    { id: 'Tous', label: o.all },
-    { id: 'pending', label: o.status.pending },
-    { id: 'delivered', label: o.status.delivered },
-    { id: 'cancelled', label: o.status.cancelled },
+    { id: 'all', label: tr('Toutes') },
+    ...(hasPending ? [{ id: 'pending', label: tr('En cours') }] : []),
+    { id: 'delivered', label: tr('Livrées') },
+    { id: 'cancelled', label: tr('Annulées') },
   ];
-  // Filtrage local : les catégories affichées regroupent plusieurs statuts
-  // serveur, que le paramètre `status` de l'API ne sait pas exprimer.
-  const filtered = activeFilter === 'Tous'
-    ? orders
-    : orders.filter((x) => orderDisplayStatus(x) === activeFilter);
-  const S = styles(C);
+  const filter = filters.some((f) => f.id === activeFilter) ? activeFilter : 'all';
+
+  const sections = useMemo(() => {
+    const visible = orders.filter((x) => {
+      const s = orderDisplayStatus(x);
+      if (filter === 'cancelled' && s !== 'cancelled' && s !== 'expired') return false;
+      if (filter === 'delivered' && s !== 'delivered') return false;
+      if (filter === 'pending' && s !== 'pending') return false;
+      return matchesOrderSearch(x, query);
+    });
+    return groupOrdersByMonth(visible, dateLocale());
+  }, [orders, filter, query]);
+
+  // « 24 commandes depuis juin » : mois de la plus ancienne commande chargée.
+  // Tant que d'autres pages restent à charger, on ne prétend pas connaître
+  // le total ni le point de départ.
+  const oldest = orders.length ? orders[orders.length - 1] : null;
+  let subtitle = '';
+  if (orders.length && cursor) {
+    subtitle = tr('{n}+ commandes', { n: orders.length });
+  } else if (oldest?.createdAt) {
+    const d = new Date(oldest.createdAt);
+    const sameYear = d.getFullYear() === new Date().getFullYear();
+    const since = d.toLocaleDateString(dateLocale(), sameYear ? { month: 'long' } : { month: 'long', year: 'numeric' });
+    subtitle = orders.length === 1
+      ? tr('1 commande depuis {month}', { month: since })
+      : tr('{n} commandes depuis {month}', { n: orders.length, month: since });
+  }
 
   const openOrder = (order) => {
     if (isOrderTrackable(order)) {
@@ -110,174 +155,118 @@ export default function CommandesScreen({ navigation }) {
       navigation.navigate('Suivi');
       return;
     }
-    // Une commande terminée reste consultable : c'est le seul chemin vers
-    // l'évaluation et le signalement une fois la livraison passée.
+    // Une commande terminée reste consultable : évaluation, signalement,
+    // « Recommander ».
     navigation.navigate('DetailCommande', { orderId: order.id });
   };
 
-  /**
-   * Reconstitue réellement le panier depuis la commande.
-   *
-   * La carte du restaurant a pu bouger entre-temps : on repart du menu
-   * courant (le serveur n'y renvoie que les plats disponibles) et on annonce
-   * au client ce qui a changé plutôt que de le laisser découvrir un total
-   * différent au paiement.
-   */
-  const reorder = async (order) => {
-    const restaurantId = order.restaurant?.id;
-    if (!restaurantId || reorderingId) return;
-    setReorderingId(order.id);
-    try {
-      const fresh = await getRestaurant(restaurantId);
-      const menu = fresh?.menu ?? [];
-      const card = toRestaurantCard(fresh);
-
-      const unavailable = [];
-      const repriced = [];
-      const toAdd = [];
-      for (const line of order.items ?? []) {
-        const dish = menu.find((m) => m.id === line.menuItemId);
-        if (!dish) {
-          unavailable.push(line.name);
-          continue;
-        }
-        if (dish.price !== line.unitPrice) {
-          repriced.push(`${dish.name} : ${line.unitPrice.toLocaleString()} → ${dish.price.toLocaleString()} FCFA`);
-        }
-        toAdd.push({ item: toMenuItemCard(dish), qty: line.quantity });
-      }
-
-      if (toAdd.length === 0) {
-        Alert.alert(o.reorder, o.reorderNothingLeft);
-        return;
-      }
-
-      const apply = () => {
-        // Ajout groupé : poser les articles un par un ne conserverait que le
-        // dernier, chaque appel repartant de l'état du rendu courant.
-        cartRef.current.addItems(card, toAdd);
-
-        const changes = [];
-        if (unavailable.length) changes.push(o.reorderUnavailable.replace('{items}', unavailable.join(', ')));
-        if (repriced.length) changes.push(o.reorderRepriced.replace('{items}', repriced.join(' ; ')));
-
-        if (changes.length) {
-          Alert.alert(o.reorder, changes.join('\n'), [
-            { text: o.reorderViewCart, onPress: () => navigation.navigate('Panier') },
-          ]);
-        } else {
-          navigation.navigate('Panier');
-        }
-      };
-
-      // Un panier en cours n'est jamais écrasé sans accord : « Recommander »
-      // le remplaçait en silence, et le client perdait sa sélection.
-      const current = cartRef.current;
-      if (current.items.length > 0) {
-        Alert.alert(
-          tr('Remplacer votre panier ?'),
-          tr('Votre panier actuel ({restaurant}) sera remplacé par cette commande.', {
-            restaurant: current.restaurant?.name ?? '',
-          }),
-          [
-            { text: tr('Garder mon panier'), style: 'cancel' },
-            { text: tr('Remplacer'), style: 'destructive', onPress: apply },
-          ],
-        );
-      } else {
-        apply();
-      }
-    } catch (e) {
-      Alert.alert(o.reorder, e?.message ?? o.reorderError);
-    } finally {
-      setReorderingId(null);
-    }
+  const STATUS = {
+    delivered: { label: tr('Livrée'), bg: 'rgba(1,45,29,0.10)', fg: C.darkGreen },
+    pending: { label: tr('En cours'), bg: 'rgba(202,138,4,0.16)', fg: C.gold },
+    cancelled: { label: tr('Annulée'), bg: 'rgba(220,38,38,0.12)', fg: '#DC2626' },
+    expired: { label: tr('Expirée'), bg: 'rgba(220,38,38,0.12)', fg: '#DC2626' },
   };
 
   const renderOrder = ({ item: order }) => {
     const displayStatus = orderDisplayStatus(order);
-    const statusColor = (displayStatus === 'cancelled' || displayStatus === 'expired') ? '#DC2626' : null;
-    const itemNames = (order.items ?? []).map((i) => i.name);
-    const date = order.createdAt
-      ? new Date(order.createdAt).toLocaleDateString(dateLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-      : '';
+    const status = STATUS[displayStatus] ?? STATUS.pending;
+    const voided = displayStatus === 'cancelled' || displayStatus === 'expired';
     const cover = imageSource(order.restaurant?.imageUrl);
-    const busyReorder = reorderingId === order.id;
+    const count = orderItemCount(order);
+
+    let date = '';
+    if (order.createdAt) {
+      const raw = new Date(order.createdAt).toLocaleDateString(dateLocale(), {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      });
+      date = raw.charAt(0).toUpperCase() + raw.slice(1);
+    }
+    // Commande annulée et remboursée : dire où l'argent est revenu plutôt
+    // que le nombre d'articles, qui n'intéresse plus personne.
+    const detail = voided && order.paymentStatus === 'REFUNDED'
+      ? tr('remboursée sur {method}', { method: paymentLabelFor(order.paymentMethod) })
+      : count === 1 ? tr('1 article') : tr('{n} articles', { n: count });
 
     return (
-      <TouchableOpacity style={S.orderCard} onPress={() => openOrder(order)} activeOpacity={0.7}>
-        {/* Restaurant photo + info */}
-        <View style={S.orderHeader}>
-          {cover ? (
-            <Image source={cover} style={S.orderPhoto} resizeMode="cover" />
-          ) : (
-            <View style={S.orderEmojiBg}>
-              <Text style={S.orderEmoji}>🍽️</Text>
-            </View>
-          )}
-          <View style={S.orderHeaderText}>
-            <Text style={S.orderRestaurant}>{order.restaurant?.name ?? '—'}</Text>
-            <Text style={S.orderDate}>{date}</Text>
+      <TouchableOpacity
+        style={[S.row, voided && S.rowVoided]}
+        onPress={() => openOrder(order)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+      >
+        {cover ? (
+          <Image source={cover} style={[S.thumb, voided && S.thumbVoided]} resizeMode="cover" />
+        ) : (
+          <View style={[S.thumb, S.thumbFallback, voided && S.thumbVoided]}>
+            <Ionicons name="restaurant-outline" size={20} color={C.gold} />
           </View>
-          <View style={[S.statusBadge, { backgroundColor: (statusColor || C.darkGreen) + '18' }]}>
-            <Text style={[S.statusText, { color: statusColor || C.darkGreen }]}>{statusLabels[displayStatus]}</Text>
-          </View>
+        )}
+        <View style={S.rowText}>
+          <Text style={S.rowName} numberOfLines={1}>{order.restaurant?.name ?? '—'}</Text>
+          <Text style={S.rowSub} numberOfLines={1}>{[date, detail].filter(Boolean).join(' · ')}</Text>
         </View>
-
-        {/* Items */}
-        <View style={S.orderItems}>
-          {itemNames.map((name, i) => (
-            <Text key={i} style={S.orderItemText}>• {name}</Text>
-          ))}
-        </View>
-
-        {/* Footer */}
-        <View style={S.orderFooter}>
-          <Text style={S.orderTotal}>{(order.total ?? 0).toLocaleString()} FCFA</Text>
-          <View style={S.orderActions}>
-            {displayStatus === 'delivered' && (
-              <TouchableOpacity style={[S.reorderBtn, busyReorder && S.btnDisabled]} onPress={() => reorder(order)} disabled={busyReorder}>
-                {busyReorder
-                  ? <ActivityIndicator size="small" color="#FFFFFF" />
-                  : <Text style={S.reorderBtnText}>{o.reorder}</Text>}
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity style={S.detailsBtn} onPress={() => openOrder(order)}>
-              <Text style={S.detailsBtnText}>{o.details}</Text>
-            </TouchableOpacity>
+        <View style={S.rowRight}>
+          <Text style={[S.rowPrice, voided && S.rowPriceVoided]}>{formatShort(paidAmount(order))}</Text>
+          <View style={[S.badge, { backgroundColor: status.bg }]}>
+            <Text style={[S.badgeText, { color: status.fg }]}>{status.label}</Text>
           </View>
         </View>
       </TouchableOpacity>
     );
   };
 
+  const renderSectionHeader = ({ section }) => (
+    <View style={S.sectionHeader}>
+      <Text style={S.sectionTitle}>{section.title}</Text>
+      <Text style={S.sectionMeta}>
+        {section.count === 1 ? tr('1 commande') : tr('{n} commandes', { n: section.count })}
+        {' · '}
+        {formatXof(section.totalXof)}
+      </Text>
+    </View>
+  );
+
   const header = (
     <View>
-      <View style={S.header}>
-        <Text style={S.heading}>{o.heading}</Text>
-        {/* « + » tant que des pages restent à charger : le nombre affiché
-            n'était que celui de la première page (20). */}
-        <Text style={S.subtext}>{orders.length}{cursor ? '+' : ''} {o.passed}</Text>
+      {subtitle ? <Text style={S.subtext}>{subtitle}</Text> : null}
+
+      <View style={S.search}>
+        <Ionicons name="search" size={18} color={C.placeholder} />
+        <TextInput
+          style={S.searchInput}
+          value={query}
+          onChangeText={setQuery}
+          placeholder={tr('Restaurant, plat, n° de commande')}
+          placeholderTextColor={C.placeholder}
+          returnKeyType="search"
+          autoCorrect={false}
+          accessibilityLabel={tr('Rechercher une commande')}
+        />
+        {query ? (
+          <TouchableOpacity onPress={() => setQuery('')} accessibilityLabel={tr('Effacer')} hitSlop={10}>
+            <Ionicons name="close-circle" size={18} color={C.placeholder} />
+          </TouchableOpacity>
+        ) : null}
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={S.filtersScroll}
-        contentContainerStyle={S.filtersContent}
-      >
-        {filters.map((f) => (
-          <TouchableOpacity
-            key={f.id}
-            style={[S.filterTab, activeFilter === f.id && S.filterTabActive]}
-            onPress={() => setActiveFilter(f.id)}
-          >
-            <Text style={[S.filterTabText, activeFilter === f.id && S.filterTabTextActive]}>
-              {f.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      <View style={S.tabs} accessibilityRole="tablist">
+        {filters.map((f) => {
+          const on = filter === f.id;
+          return (
+            <TouchableOpacity
+              key={f.id}
+              style={[S.tab, on && S.tabOn]}
+              onPress={() => setActiveFilter(f.id)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+            >
+              <Text style={[S.tabText, on && S.tabTextOn]}>{f.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
     </View>
   );
 
@@ -294,22 +283,32 @@ export default function CommandesScreen({ navigation }) {
     </View>
   ) : (
     <View style={S.stateWrap}>
-      <Text style={S.stateEmoji}>🧾</Text>
-      <Text style={S.stateText}>{o.empty}</Text>
+      <Ionicons name="receipt-outline" size={40} color={C.placeholder} />
+      <Text style={S.stateText}>
+        {orders.length === 0 ? o.empty : tr('Aucune commande ne correspond.')}
+      </Text>
     </View>
   );
 
   return (
     <View style={S.container}>
-      <TopBar title={o.title} onCartPress={() => navigation.navigate('Panier')} />
-      <FlatList
-        data={filtered}
+      <TopBar
+        title={tr('Historique')}
+        onBellPress={() => navigation.navigate('Notifications')}
+        unreadCount={unreadNotifs}
+        onCartPress={() => navigation.navigate('Panier')}
+      />
+      <SectionList
+        sections={sections}
         keyExtractor={(item) => item.id}
         renderItem={renderOrder}
+        renderSectionHeader={renderSectionHeader}
+        stickySectionHeadersEnabled={false}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         contentContainerStyle={S.listContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         onEndReachedThreshold={0.4}
         onEndReached={loadMore}
         refreshControl={
@@ -334,40 +333,78 @@ export default function CommandesScreen({ navigation }) {
 
 const styles = (C) => StyleSheet.create({
   container: { flex: 1, backgroundColor: C.cream },
-  listContent: { paddingBottom: 24 },
-  header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
-  heading: { fontSize: 30, fontFamily: Fonts.epilogue.bold, color: C.darkGreen, lineHeight: 38 },
-  subtext: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.placeholder },
-  filtersScroll: { marginTop: 16, marginBottom: 20 },
-  filtersContent: { paddingHorizontal: 24, gap: 8 },
-  filterTab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: C.lightGray, marginRight: 8 },
-  filterTabActive: { backgroundColor: C.darkGreen },
-  filterTabText: { fontSize: 14, fontFamily: Fonts.manrope.semiBold, color: C.charcoal },
-  filterTabTextActive: { color: '#FFFFFF' },
+  listContent: { paddingBottom: NAV_CLEARANCE },
+
+  subtext: { fontSize: 13, fontFamily: Fonts.manrope.semiBold, color: C.darkGray, paddingHorizontal: 22, paddingTop: 16 },
+
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 20,
+    marginTop: 18,
+    paddingHorizontal: 14,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: C.white,
+    borderWidth: 1,
+    borderColor: C.lightGray,
+  },
+  searchInput: { flex: 1, fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.charcoal, paddingVertical: 0 },
+
+  tabs: {
+    flexDirection: 'row',
+    gap: 22,
+    marginTop: 16,
+    marginHorizontal: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: C.lightGray,
+  },
+  tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  tabOn: { borderBottomColor: C.activeGold },
+  tabText: { fontSize: 14, fontFamily: Fonts.manrope.medium, color: C.darkGray },
+  tabTextOn: { fontFamily: Fonts.manrope.bold, color: C.charcoal },
+
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 10,
+  },
+  sectionTitle: { fontSize: 18, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
+  sectionMeta: { fontSize: 12, fontFamily: Fonts.manrope.semiBold, color: C.darkGray },
+
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: C.white,
+    borderWidth: 1,
+    borderColor: C.lightGray,
+  },
+  rowVoided: { backgroundColor: C.offWhite },
+  thumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: C.offWhite },
+  thumbFallback: { backgroundColor: 'rgba(202,138,4,0.18)', justifyContent: 'center', alignItems: 'center' },
+  thumbVoided: { opacity: 0.6 },
+  rowText: { flex: 1, gap: 4 },
+  rowName: { fontSize: 15, fontFamily: Fonts.manrope.bold, color: C.charcoal },
+  rowSub: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.darkGray },
+  rowRight: { alignItems: 'flex-end', gap: 6 },
+  rowPrice: { fontSize: 15, fontFamily: Fonts.manrope.extraBold, color: C.charcoal },
+  rowPriceVoided: { color: C.placeholder, textDecorationLine: 'line-through' },
+  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+  badgeText: { fontSize: 11, fontFamily: Fonts.manrope.bold },
+
   stateWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, gap: 12 },
   footerWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 24, gap: 12 },
-  stateEmoji: { fontSize: 40 },
   stateText: { fontSize: 14, fontFamily: Fonts.manrope.regular, color: C.placeholder, textAlign: 'center', paddingHorizontal: 32 },
   retryBtn: { paddingHorizontal: 22, paddingVertical: 12, backgroundColor: C.darkGreen, borderRadius: 100 },
   retryBtnText: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.manrope.bold },
-  orderCard: { marginHorizontal: 24, marginBottom: 12, backgroundColor: C.white, borderRadius: 20, padding: 20, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
-  orderHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  orderEmojiBg: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.offWhite, justifyContent: 'center', alignItems: 'center' },
-  orderEmoji: { fontSize: 24 },
-  orderPhoto: { width: 48, height: 48, borderRadius: 24 },
-  orderHeaderText: { flex: 1, gap: 2 },
-  orderRestaurant: { fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  orderDate: { fontSize: 12, fontFamily: Fonts.manrope.regular, color: C.placeholder },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  statusText: { fontSize: 12, fontFamily: Fonts.manrope.bold },
-  orderItems: { gap: 2, paddingLeft: 4 },
-  orderItemText: { fontSize: 13, fontFamily: Fonts.manrope.regular, color: C.darkGray },
-  orderFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTopWidth: 1, borderTopColor: C.offWhite },
-  orderTotal: { fontSize: 16, fontFamily: Fonts.epilogue.bold, color: C.darkGreen },
-  orderActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  reorderBtn: { minWidth: 96, minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.darkGreen, borderRadius: 100, alignItems: 'center', justifyContent: 'center' },
-  reorderBtnText: { color: '#FFFFFF', fontSize: 12, fontFamily: Fonts.manrope.bold },
-  btnDisabled: { opacity: 0.7 },
-  detailsBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.offWhite, borderRadius: 10 },
-  detailsBtnText: { color: C.charcoal, fontSize: 12, fontFamily: Fonts.manrope.semiBold },
 });

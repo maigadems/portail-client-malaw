@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import TopBar from '../components/TopBar';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator,
 } from 'react-native';
@@ -26,8 +27,6 @@ import { useTr } from '../context/LanguageContext';
  *
  * `address` est fourni en plus lors d'une modification.
  */
-// Flèche de retour en texte (~30 px) : zone de tap élargie au-delà de 44 px.
-const BACK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 export default function EditionAdresseScreen({ navigation, route }) {
   const tr = useTr();
@@ -129,16 +128,12 @@ export default function EditionAdresseScreen({ navigation, route }) {
   };
 
   return (
-    <View style={[S.container, { paddingTop: insets.top }]}>
-      <View style={S.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr('Retour')} hitSlop={BACK_HIT_SLOP} onPress={() => navigation.goBack()}>
-          <Text style={S.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={S.headerTitle}>
-          {isEditing ? tr('Modifier l\'adresse') : tr('Nouvelle adresse')}
-        </Text>
-        <View style={{ width: 32 }} />
-      </View>
+    <View style={S.container}>
+      <TopBar
+        title={isEditing ? tr('Modifier l\'adresse') : tr('Nouvelle adresse')}
+        showBack
+        onBackPress={() => navigation.goBack()}
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
